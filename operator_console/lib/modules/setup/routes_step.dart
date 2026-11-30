@@ -157,7 +157,7 @@ class _RoutesStepState extends State<RoutesStep> {
                   empty: const EmptyState(
                     icon: Icons.route,
                     title: 'No routes yet',
-                    hint: 'Enter the route with the form: its code, its name and its stops in order.',
+                    hint: 'Press Add route above: its code, its name and its stops in order.',
                   ),
                   rows: [
                     for (final r in routes)
@@ -180,7 +180,6 @@ class _RoutesStepState extends State<RoutesStep> {
                 ),
       addLabel: 'Add route',
       onAdd: () => setState(() => _selected = null),
-      openWhenEmpty: _routes != null && routes.isEmpty,
       addForm: addForm,
       detail: detail,
     );

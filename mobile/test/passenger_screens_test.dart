@@ -194,6 +194,33 @@ void main() {
     expect(find.text('Also booked'), findsNothing);
   });
 
+  // 30 Nov beta run: a paid seat on a trip the cooperative voided still
+  // said "Paid. Your seat is yours" under Upcoming.
+  testWidgets('trips · a seat on a voided trip is not upcoming', (tester) async {
+    final api = server((p) => p == '/bookings/mine'
+        ? [booking('V1', pay: 'paid', canCancel: false, tripStatus: 'cancelled')]
+        : null);
+    await pumpScreen(tester, wrap(api, const Scaffold(body: ReservationsScreen())));
+    await settle(tester);
+    expect(find.text('Upcoming'), findsNothing);
+    expect(find.text('Paid. Your seat is yours.'), findsNothing);
+    expect(find.text('Find a departure'), findsOneWidget);
+    final b = BookingSummary.fromJson(booking('V2', pay: 'paid', tripStatus: 'cancelled'));
+    expect(b.isActive, isFalse);
+    expect(b.isCancelled, isTrue);
+    expect(b.statusLabel, 'Trip cancelled');
+  });
+
+  testWidgets('reservation · on a voided trip: says so, and no "I\'m here to pay"', (tester) async {
+    final json = booking('V3', tripStatus: 'cancelled');
+    final api = server((p) => p == '/bookings/${json['booking_id']}' ? json : null);
+    await pumpScreen(tester, wrap(api, ReservationScreen.fromBooking(booking: BookingSummary.fromJson(json))));
+    await settle(tester);
+    expect(find.text('Trip cancelled by the cooperative'), findsOneWidget);
+    expect(find.text("I'm here to pay"), findsNothing);
+    expect(find.text('Book again'), findsOneWidget);
+  });
+
   // ── Home ───────────────────────────────────────────────────────────────
   Object? terminals(String p) => p == '/trips/terminals'
       ? [

@@ -17,6 +17,7 @@ class Phone {
     required this.gpsOk,
     required this.silent,
     required this.checkout,
+    required this.countingFor,
   });
 
   final String deviceId;
@@ -31,6 +32,10 @@ class Phone {
   final bool? gpsOk;
   final bool silent;
   final PhoneCheckout? checkout;
+
+  /// The trip its door events go to now (the server's own rule); null
+  /// while its van has no trip.
+  final PhoneTrip? countingFor;
 
   factory Phone.fromJson(Map<String, dynamic> j) => Phone(
         deviceId: j['device_id'] as String,
@@ -47,17 +52,54 @@ class Phone {
         checkout: j['checkout'] == null
             ? null
             : PhoneCheckout.fromJson(j['checkout'] as Map<String, dynamic>),
+        countingFor: j['counting_for'] == null
+            ? null
+            : PhoneTrip.fromJson(j['counting_for'] as Map<String, dynamic>),
+      );
+}
+
+/// The trip a checked-out phone counts for, with that trip's Dispatcher.
+class PhoneTrip {
+  const PhoneTrip({
+    required this.tripId,
+    required this.departure,
+    required this.label,
+    required this.status,
+    required this.dispatcherId,
+    required this.dispatcherName,
+  });
+  final String tripId;
+  final DateTime departure;
+  final String label;
+  final String status;
+  final String? dispatcherId;
+  final String? dispatcherName;
+
+  factory PhoneTrip.fromJson(Map<String, dynamic> j) => PhoneTrip(
+        tripId: j['trip_id'] as String,
+        departure: DateTime.parse(j['departure_datetime'] as String),
+        label: j['label'] as String,
+        status: j['status'] as String,
+        dispatcherId: j['dispatcher_id'] as String?,
+        dispatcherName: j['dispatcher_name'] as String?,
       );
 }
 
 class PhoneCheckout {
-  const PhoneCheckout({required this.plateNumber, required this.dispatcherName, required this.at});
+  const PhoneCheckout({
+    required this.plateNumber,
+    required this.dispatcherId,
+    required this.dispatcherName,
+    required this.at,
+  });
   final String plateNumber;
+  final String dispatcherId;
   final String dispatcherName;
   final DateTime at;
 
   factory PhoneCheckout.fromJson(Map<String, dynamic> j) => PhoneCheckout(
         plateNumber: j['plate_number'] as String,
+        dispatcherId: j['dispatcher_id'] as String,
         dispatcherName: j['dispatcher_name'] as String,
         at: DateTime.parse(j['checked_out_at'] as String),
       );
@@ -134,8 +176,13 @@ class DeviceRepository {
           DoorCamera.fromJson(d as Map<String, dynamic>)
       ];
 
-  Future<List<Phone>> list() async => [
-        for (final d in await _api.get('/devices') as List) Phone.fromJson(d as Map<String, dynamic>)
+  /// The pool. With [includeRetired] the retired phones come too: the
+  /// Phones page keeps them on show, since their records stay (30 Nov:
+  /// a retired phone used to vanish and the page turned empty). Setup's
+  /// queue counts the usable ones only.
+  Future<List<Phone>> list({bool includeRetired = false}) async => [
+        for (final d in await _api.get('/devices', query: includeRetired ? {'include_retired': 'true'} : null) as List)
+          Phone.fromJson(d as Map<String, dynamic>)
       ];
 
   /// The phone's token is shown once, here.
@@ -150,10 +197,11 @@ class DeviceRepository {
   Future<String> reissueToken(String deviceId) async =>
       (await _api.post('/devices/$deviceId/token') as Map<String, dynamic>)['device_token'] as String;
 
-  /// Warnings about the phone's last report; never a refusal.
-  Future<List<String>> checkout(String deviceId, {required String vanId, required String dispatcherId}) async {
-    final json = await _api.post('/devices/$deviceId/checkout',
-        body: {'van_id': vanId, 'dispatcher_id': dispatcherId}) as Map<String, dynamic>;
+  /// Out with a trip: the server takes the trip's van and Dispatcher, so
+  /// they cannot disagree with it. Warnings about the phone's last report;
+  /// never a refusal.
+  Future<List<String>> checkout(String deviceId, {required String tripId}) async {
+    final json = await _api.post('/devices/$deviceId/checkout', body: {'trip_id': tripId}) as Map<String, dynamic>;
     return [for (final w in json['warnings'] as List) w as String];
   }
 

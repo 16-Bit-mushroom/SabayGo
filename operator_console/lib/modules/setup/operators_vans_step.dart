@@ -119,7 +119,6 @@ class _OperatorsVansStepState extends State<OperatorsVansStep> {
       addForm: _addForm(list),
       addLabel: list == 'vans' ? 'Add van' : 'Add operator',
       onAdd: () => setState(() => _selected = null),
-      openWhenEmpty: list == 'vans' ? (_vans != null && _vans!.isEmpty) : (_operators != null && _operators!.isEmpty),
     );
   }
 
@@ -149,7 +148,7 @@ class _OperatorsVansStepState extends State<OperatorsVansStep> {
       empty: const EmptyState(
         icon: Icons.person_outline,
         title: 'No operators yet',
-        hint: 'Add each van owner with the form, or import the binder.',
+        hint: 'Press Add operator above for each van owner, or import the binder.',
       ),
       rows: [
         for (final op in ops)
@@ -198,7 +197,7 @@ class _OperatorsVansStepState extends State<OperatorsVansStep> {
       empty: const EmptyState(
         icon: Icons.airport_shuttle_outlined,
         title: 'No vans yet',
-        hint: 'Add the operator first, then the van with the form.',
+        hint: 'Add the operator first, then press Add van above.',
       ),
       rows: [
         for (final van in vans)

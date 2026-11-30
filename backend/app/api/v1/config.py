@@ -887,6 +887,10 @@ class TripBoardOut(BaseModel):
     unaudited_reason: str | None
     departure_source: str | None
     payment_status: str
+    # The Terminal Manager's override, kept after the fees are paid (30 Nov).
+    override_by_name: str | None = None
+    override_at: dt.datetime | None = None
+    override_note: str | None = None
     change_note: str | None
     seat_capacity: int
     booked: int
@@ -945,7 +949,7 @@ async def trip_board(session: SessionDep, date: dt.date | None = None) -> list[T
         ).all()
     }
     people = {t.dispatcher_id for t in trips} | {t.assigned_by for t in trips} \
-        | {t.started_by for t in trips}
+        | {t.started_by for t in trips} | {t.payment_override_by for t in trips}
     dispatcher_ids = people - {None}
     names = {
         p.user_id: f"{p.first_name} {p.last_name}"
@@ -1002,6 +1006,9 @@ async def trip_board(session: SessionDep, date: dt.date | None = None) -> list[T
             unaudited_reason=t.unaudited_reason,
             departure_source=t.departure_source,
             payment_status=t.payment_status,
+            override_by_name=names.get(t.payment_override_by),
+            override_at=t.payment_override_at,
+            override_note=t.payment_override_note,
             change_note=t.change_note,
             seat_capacity=t.seat_capacity,
             booked=int(c.booked or 0) if c else 0,

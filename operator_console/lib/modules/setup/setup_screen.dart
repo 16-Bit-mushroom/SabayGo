@@ -17,7 +17,6 @@ import 'operators_vans_step.dart';
 import 'routes_step.dart';
 import 'setup_status.dart';
 import 'staff_step.dart';
-import 'step_frame.dart';
 import 'terminals_step.dart';
 
 /// Setup: everything A2Z needs before the first trip, on one page (UI
@@ -183,10 +182,10 @@ class _SetupScreenState extends State<SetupScreen> {
                   'route and fares.'
               : ready
                   ? 'The cooperative\'s records. They change rarely: the day\'s work is on Trips and Money.'
-                  : 'Everything A2Z needs before the first trip, in the order the system needs it. '
-                      'The head of the queue is the next thing to do.',
+                  : 'Everything A2Z needs before the first trip: $done of ${required.length} done. '
+                      'A tab with a dot still needs something; Next opens it.',
           actions: [
-            if (!ready && step != null && head != null && head != step && _status(step).state == SetupState.done)
+            if (!ready && head != null && head != step)
               OutlinedButton.icon(
                 onPressed: () => _open(head),
                 icon: const Icon(Icons.arrow_forward, size: 18),
@@ -195,78 +194,43 @@ class _SetupScreenState extends State<SetupScreen> {
           ],
         ),
         Expanded(
-          child: LayoutBuilder(builder: (context, c) {
-            // Set-up done: a plain list of the records with what each holds
-            // (11 Nov). The numbered queue and its progress belong to the
-            // first set-up, when the order matters.
-            final queue = ready
-                ? _RecordsNav(
-                    steps: [for (final s in _steps) if (s != SetupStep.timetable) s],
-                    status: _status,
-                    selected: step,
-                    sosOff: _manager && !(_facts?.sosNumbersSet ?? true),
-                    onOpen: _open,
-                    compact: c.maxWidth < 980,
-                  )
-                : _Queue(
-              steps: _steps,
+          // The steps as tabs across the top, always (30 Nov: the numbered
+          // queue on the left that showed while a step was unfinished moved
+          // the whole menu the moment a record went, a phone retired). A
+          // step with something left to do carries the ochre dot and says
+          // what in its tooltip; the header counts the steps done and
+          // offers Next.
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _RecordTabs(
+              steps: [for (final s in _steps) if (s != SetupStep.timetable) s],
               status: _status,
               selected: step,
-              head: head,
-              done: done,
-              total: required.length,
-              ready: ready,
-              sosOff: _manager && !(_facts?.sosNumbersSet ?? true),
               onOpen: _open,
-              compact: c.maxWidth < 980,
-            );
-            // The queue and the open step are separate stops for Tab: the
-            // whole queue, then the step's list and form.
-            final body = FocusTraversalGroup(
-              child: step == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : KeyedSubtree(key: ValueKey(step), child: _body(step)),
-            );
-            // Set-up done: the records as tabs across the top (the owner's
-            // reference layout), the open one under them at full width.
-            if (ready) {
-              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _RecordTabs(
-                  steps: [for (final s in _steps) if (s != SetupStep.timetable) s],
-                  status: _status,
-                  selected: step,
-                  onOpen: _open,
-                ),
-                if (_manager && !(_facts?.sosNumbersSet ?? true))
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.md),
-                    child: Row(children: [
-                      Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.warning),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text('Emergency texts are off: no SOS numbers are set. An SOS is still recorded, '
-                            'but nobody is texted.', style: Theme.of(context).textTheme.bodySmall),
-                      ),
-                      TextButton(onPressed: () => _open(SetupStep.rules), child: const Text('Set the SOS numbers')),
-                    ]),
+              counted: _facts != null,
+            ),
+            if (_manager && !(_facts?.sosNumbersSet ?? true))
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: Row(children: [
+                  Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.warning),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text('Emergency texts are off: no SOS numbers are set. An SOS is still recorded, '
+                        'but nobody is texted.', style: Theme.of(context).textTheme.bodySmall),
                   ),
-                const SizedBox(height: AppSpacing.lg),
-                Expanded(child: body),
-              ]);
-            }
-            if (c.maxWidth < 980) {
-              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SizedBox(height: 64, child: FocusTraversalGroup(child: queue)),
-                const SizedBox(height: AppSpacing.lg),
-                Expanded(child: body),
-              ]);
-            }
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(width: c.maxWidth >= 1100 ? 272 : 248, child: FocusTraversalGroup(child: queue)),
-              const SizedBox(width: AppSpacing.xl),
-              Expanded(child: body),
-            ]);
-          }),
+                  TextButton(onPressed: () => _open(SetupStep.rules), child: const Text('Set the SOS numbers')),
+                ]),
+              ),
+            const SizedBox(height: AppSpacing.lg),
+            // The tabs and the open step are separate stops for Tab.
+            Expanded(
+              child: FocusTraversalGroup(
+                child: step == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : KeyedSubtree(key: ValueKey(step), child: _body(step)),
+              ),
+            ),
+          ]),
         ),
       ]),
     );
@@ -277,11 +241,21 @@ class _SetupScreenState extends State<SetupScreen> {
 /// holds in its tooltip; the selected one underlined in green, as the
 /// Trips area's tabs are.
 class _RecordTabs extends StatelessWidget {
-  const _RecordTabs({required this.steps, required this.status, required this.selected, required this.onOpen});
+  const _RecordTabs({
+    required this.steps,
+    required this.status,
+    required this.selected,
+    required this.onOpen,
+    required this.counted,
+  });
   final List<SetupStep> steps;
   final StepStatus Function(SetupStep) status;
   final SetupStep? selected;
   final ValueChanged<SetupStep> onOpen;
+
+  /// The steps' records have been read: until then no tab is marked, so
+  /// the dots do not flash on every tab while Setup is counting.
+  final bool counted;
 
   @override
   Widget build(BuildContext context) {
@@ -294,7 +268,7 @@ class _RecordTabs extends StatelessWidget {
             Builder(builder: (context) {
               final on = s == selected;
               final st = status(s);
-              final warn = st.warning || st.state == SetupState.todo || st.state == SetupState.blocked;
+              final warn = counted && (st.warning || st.state == SetupState.todo || st.state == SetupState.blocked);
               return _RecordTab(label: s.label, note: st.note, on: on, warn: warn, onTap: () => onOpen(s));
             }),
         ]),
@@ -378,461 +352,6 @@ class _RecordTabState extends State<_RecordTab> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Set-up done (11 Nov): the records as a plain list, each with what it
-/// holds ("7 terminals", "2 vans ready"). No numbers, ticks or progress: those
-/// tell a first set-up what comes next, and once it is over they are noise.
-/// Something left off is still said (an unset SOS number).
-class _RecordsNav extends StatelessWidget {
-  const _RecordsNav({
-    required this.steps,
-    required this.status,
-    required this.selected,
-    required this.sosOff,
-    required this.onOpen,
-    required this.compact,
-  });
-
-  final List<SetupStep> steps;
-  final StepStatus Function(SetupStep) status;
-  final SetupStep? selected;
-  final bool sosOff;
-  final ValueChanged<SetupStep> onOpen;
-  final bool compact;
-
-  static IconData _icon(SetupStep s) => switch (s) {
-        SetupStep.terminals => Icons.location_on_outlined,
-        SetupStep.route => Icons.route,
-        SetupStep.fares => Icons.payments_outlined,
-        SetupStep.operatorsVans => Icons.airport_shuttle_outlined,
-        SetupStep.staff => Icons.badge_outlined,
-        SetupStep.timetable => Icons.event_repeat,
-        SetupStep.phones => Icons.phone_android,
-        SetupStep.rules => Icons.tune,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    if (compact) {
-      return ListView(scrollDirection: Axis.horizontal, children: [
-        for (final s in steps)
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.sm),
-            child: Center(
-              child: ChoiceChip(
-                avatar: Icon(_icon(s), size: 16),
-                label: Text(s.label),
-                selected: s == selected,
-                onSelected: (_) => onOpen(s),
-              ),
-            ),
-          ),
-      ]);
-    }
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
-        border: Border.all(color: AppColors.divider),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: ScrollWithThumb(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.sm),
-            child: Text('Records', style: text.titleSmall),
-          ),
-          for (final s in steps)
-            Builder(builder: (context) {
-              final st = status(s);
-              final on = s == selected;
-              final warn = st.warning || st.state == SetupState.todo || st.state == SetupState.blocked;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Material(
-                  color: on ? AppColors.primaryContainer : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    onTap: () => onOpen(s),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm + 2),
-                      child: Row(children: [
-                        Icon(_icon(s), size: 18, color: on ? AppColors.primary : AppColors.textMuted),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(s.label,
-                                style: text.bodyMedium?.copyWith(
-                                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                                    color: on ? AppColors.primary : AppColors.textPrimary)),
-                            Text(st.note,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodySmall?.copyWith(color: warn ? AppColors.warning : null)),
-                          ]),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          if (sosOff) ...[
-            const Divider(height: AppSpacing.xl),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.warning),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text('Emergency texts are off: no SOS numbers are set. An SOS is still recorded '
-                      'here, but nobody is texted.', style: text.bodySmall),
-                ),
-              ]),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(onPressed: () => onOpen(SetupStep.rules), child: const Text('Set the SOS numbers')),
-            ),
-          ],
-        ]),
-      ),
-    );
-  }
-}
-
-/// The set-up queue: the pila strip. Numbered tiles in the order the
-/// system needs them; the head is raised and marked Now. A done step's
-/// tile fills green with a check, a blocked one is locked, and every state
-/// is also said in words.
-class _Queue extends StatelessWidget {
-  const _Queue({
-    required this.steps,
-    required this.status,
-    required this.selected,
-    required this.head,
-    required this.done,
-    required this.total,
-    required this.ready,
-    required this.sosOff,
-    required this.onOpen,
-    required this.compact,
-  });
-
-  final List<SetupStep> steps;
-  final StepStatus Function(SetupStep) status;
-  final SetupStep? selected;
-  final SetupStep? head;
-  final int done;
-  final int total;
-  final bool ready;
-
-  /// No SOS number is set: an emergency is recorded, nobody is texted.
-  /// Said beside "Ready" rather than blocking it (a setting left unset is
-  /// off, and A2Z has not supplied the numbers yet).
-  final bool sosOff;
-  final ValueChanged<SetupStep> onOpen;
-
-  /// A narrow window: one scrolling row of tiles above the step.
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    if (compact) {
-      return _Strip(
-        done: done,
-        total: total,
-        focus: selected,
-        slots: [
-          for (var i = 0; i < steps.length; i++)
-            (
-              steps[i],
-              _Slot(
-                number: i + 1,
-                step: steps[i],
-                status: status(steps[i]),
-                selected: steps[i] == selected,
-                head: steps[i] == head,
-                compact: true,
-                onTap: () => onOpen(steps[i]),
-              ),
-            ),
-        ],
-      );
-    }
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
-        border: Border.all(color: AppColors.divider),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      // The right gutter keeps the scrollbar off the count and the slots.
-      child: ScrollWithThumb(
-        child: Padding(
-        padding: const EdgeInsets.only(right: AppSpacing.sm),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.xs, AppSpacing.xs, AppSpacing.xs, AppSpacing.md),
-          child: Row(children: [
-            Expanded(child: Text('Set-up queue', style: text.titleSmall)),
-            Text('$done of $total done',
-                style: text.bodySmall!.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-          ]),
-        ),
-        // Done steps fill the bar from the left, in order, as the queue
-        // empties.
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          child: LinearProgressIndicator(
-            value: total == 0 ? 0 : done / total,
-            minHeight: 4,
-            backgroundColor: AppColors.surfaceSunken,
-            semanticsLabel: 'Set-up progress',
-            semanticsValue: '$done of $total steps done',
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        for (var i = 0; i < steps.length; i++)
-          _Slot(
-            number: i + 1,
-            step: steps[i],
-            status: status(steps[i]),
-            selected: steps[i] == selected,
-            head: steps[i] == head,
-            compact: false,
-            onTap: () => onOpen(steps[i]),
-          ),
-        if (ready) ...[
-          const SizedBox(height: AppSpacing.sm),
-          const Divider(),
-          const SizedBox(height: AppSpacing.md),
-          Row(children: [
-            QueueTile('', icon: Icons.flag_outlined, filled: true, size: 32),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(child: Text('Ready for the first trip', style: text.titleSmall)),
-          ]),
-          if (sosOff) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.warning),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text('Emergency texts are off: no SOS numbers are set. An SOS is still '
-                    'recorded here, but nobody is texted.', style: text.bodySmall),
-              ),
-            ]),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => onOpen(SetupStep.rules),
-                child: const Text('Set the SOS numbers'),
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.sm),
-          Text('Assign a van and Dispatcher to a departure on Trips, and check a phone out to them.',
-              style: text.bodySmall),
-        ],
-      ]),
-      ),
-      ),
-    );
-  }
-}
-
-/// The queue in a narrow window: one row of slots that scrolls sideways.
-/// Its progress stays in front, a scrollbar shows whenever steps are out
-/// of sight, and the open step is scrolled into view.
-class _Strip extends StatefulWidget {
-  const _Strip({required this.done, required this.total, required this.focus, required this.slots});
-
-  final int done;
-  final int total;
-  final SetupStep? focus;
-  final List<(SetupStep, Widget)> slots;
-
-  @override
-  State<_Strip> createState() => _StripState();
-}
-
-class _StripState extends State<_Strip> {
-  final _scroll = ScrollController();
-  final _keys = <SetupStep, GlobalKey>{};
-
-  @override
-  void initState() {
-    super.initState();
-    _reveal();
-  }
-
-  @override
-  void didUpdateWidget(_Strip old) {
-    super.didUpdateWidget(old);
-    if (old.focus != widget.focus) _reveal();
-  }
-
-  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        final c = _keys[widget.focus]?.currentContext;
-        if (c != null && mounted) {
-          Scrollable.ensureVisible(c,
-              alignment: 0.5,
-              duration: MediaQuery.of(context).disableAnimations ? Duration.zero : AppDuration.quick);
-        }
-      });
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(children: [
-      Text('${widget.done} of ${widget.total} done',
-          style: Theme.of(context).textTheme.bodySmall!.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-      const SizedBox(width: AppSpacing.md),
-      Expanded(
-        child: Scrollbar(
-          controller: _scroll,
-          thumbVisibility: true,
-          child: SingleChildScrollView(
-            controller: _scroll,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Row(children: [
-              for (final (i, (step, slot)) in widget.slots.indexed) ...[
-                if (i > 0) const SizedBox(width: AppSpacing.sm),
-                KeyedSubtree(key: _keys.putIfAbsent(step, GlobalKey.new), child: slot),
-              ],
-            ]),
-          ),
-        ),
-      ),
-    ]);
-  }
-}
-
-class _Slot extends StatelessWidget {
-  const _Slot({
-    required this.number,
-    required this.step,
-    required this.status,
-    required this.selected,
-    required this.head,
-    required this.compact,
-    required this.onTap,
-  });
-
-  final int number;
-  final SetupStep step;
-  final StepStatus status;
-  final bool selected;
-  final bool head;
-  final bool compact;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    // The head of the queue is raised wherever the office is looking: what
-    // to do now never moves because another step is open. The open step is
-    // outlined.
-    final raised = head && !compact;
-    final size = raised ? 44.0 : 30.0;
-    final tile = switch (status.state) {
-      SetupState.done => QueueTile('$number', filled: true, done: true, size: size),
-      SetupState.blocked => QueueTile('', icon: Icons.lock_outline, muted: true, size: size),
-      SetupState.optional => QueueTile('', icon: Icons.tune, muted: true, size: size),
-      SetupState.todo => QueueTile('$number', size: size),
-    };
-    final word = switch (status.state) {
-      SetupState.done => 'done',
-      SetupState.blocked => 'waiting',
-      SetupState.optional => 'optional',
-      SetupState.todo => head ? 'next' : 'to do',
-    };
-    final reduce = MediaQuery.of(context).disableAnimations;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: 'Step $number, ${step.label}, $word. ${status.note}',
-      excludeSemantics: true,
-      // The child's tap is excluded with its semantics; without this the
-      // step is a button a screen reader cannot press.
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: compact ? 0 : AppSpacing.xs),
-        child: Material(
-          color: Colors.transparent,
-          child: FocusRing(
-            color: AppColors.textPrimary,
-            child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            hoverColor: AppColors.surfaceSunken,
-            child: AnimatedContainer(
-              duration: reduce ? Duration.zero : AppDuration.quick,
-              curve: Curves.easeOut,
-              padding: EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm, vertical: raised ? AppSpacing.md : AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: head ? AppColors.primaryContainer : Colors.transparent,
-                border: Border.all(color: selected ? AppColors.primary : Colors.transparent, width: 1.5),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Row(mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max, children: [
-                tile,
-                const SizedBox(width: AppSpacing.md),
-                if (compact)
-                  Text(step.label, style: text.labelLarge)
-                else
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Flexible(
-                          child: Text(step.label,
-                              overflow: TextOverflow.ellipsis,
-                              style: (raised ? text.titleMedium : text.titleSmall)!.copyWith(
-                                  color: status.state == SetupState.blocked ? AppColors.textMuted : null)),
-                        ),
-                        if (head) ...[const SizedBox(width: AppSpacing.sm), const _NowPill()],
-                      ]),
-                      Text(status.note,
-                          style: status.warning ? text.bodySmall!.copyWith(color: AppColors.warning) : text.bodySmall,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis),
-                    ]),
-                  ),
-                if (compact && head) ...[const SizedBox(width: AppSpacing.sm), const _NowPill()],
-              ]),
-            ),
-          ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The head of the queue, said in a word.
-class _NowPill extends StatelessWidget {
-  const _NowPill();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-      decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(AppRadius.full)),
-      child: Text('Now',
-          style: TextStyle(color: AppColors.onFill, fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 0.3)),
     );
   }
 }

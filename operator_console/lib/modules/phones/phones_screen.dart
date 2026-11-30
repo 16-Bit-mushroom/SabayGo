@@ -7,7 +7,7 @@ import '../../core/design/components/components.dart';
 import '../../core/design/tokens.dart';
 import '../../core/network/api_exception.dart';
 import '../../data/repositories/device_repository.dart';
-import '../../data/repositories/fleet_repository.dart';
+import '../../data/repositories/dispatch_repository.dart';
 import '../../viewmodels/auth_provider.dart';
 import '../setup/step_frame.dart';
 
@@ -33,6 +33,10 @@ class _PhonesScreenState extends State<PhonesScreen> {
   int _blank = 0;
   String? _error;
 
+  /// Which phones show: those in use (in the office or out with a van), or
+  /// the retired ones, whose records stay (30 Nov).
+  String _show = 'active';
+
   @override
   void initState() {
     super.initState();
@@ -45,7 +49,8 @@ class _PhonesScreenState extends State<PhonesScreen> {
       _error = null;
     });
     try {
-      final phones = await _devices.list();
+      // Retired phones stay on the page, behind the Retired filter.
+      final phones = await _devices.list(includeRetired: true);
       if (mounted) setState(() => _phones = phones);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -58,6 +63,9 @@ class _PhonesScreenState extends State<PhonesScreen> {
   Widget build(BuildContext context) {
     final manager = context.read<AuthProvider>().profile?.role.isManager ?? false;
     final phones = _phones ?? const <Phone>[];
+    final active = [for (final p in phones) if (p.status != 'retired') p];
+    final retired = [for (final p in phones) if (p.status == 'retired') p];
+    final shown = _show == 'retired' ? retired : active;
     return StepFrame(
       title: 'Phones',
       description: 'The phones that ride in the vans. Add each phone once and enter its set-up code in its app, '
@@ -67,20 +75,39 @@ class _PhonesScreenState extends State<PhonesScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? LoadError(message: _error!, onRetry: _load)
-              : phones.isEmpty
-                  ? EmptyState(
-                      icon: Icons.phone_android,
-                      title: 'No phones in the pool',
-                      hint: manager
-                          ? 'Add the first phone with the form. Its set-up code is shown once.'
-                          : 'The Terminal Manager adds each phone once.')
-                  : ListView.separated(
-                      itemCount: phones.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-                      itemBuilder: (_, i) => _PhoneCard(phone: phones[i], manager: manager, onChanged: _changed),
-                    ),
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // The same switch as Operators & vans, with the count on each side.
+                  SegmentedButton<String>(
+                    segments: [
+                      ButtonSegment(value: 'active', label: Text('Active (${active.length})')),
+                      ButtonSegment(value: 'retired', label: Text('Retired (${retired.length})')),
+                    ],
+                    selected: {_show},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (v) => setState(() => _show = v.first),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Expanded(
+                    child: shown.isEmpty
+                        ? _show == 'retired'
+                            ? const EmptyState(
+                                icon: Icons.phone_android,
+                                title: 'No retired phones',
+                                hint: 'A phone retired here stays on this list, with its records.')
+                            : EmptyState(
+                                icon: Icons.phone_android,
+                                title: 'No phones in use',
+                                hint: manager
+                                    ? 'Press Add phone above. Its set-up code is shown once.'
+                                    : 'The Terminal Manager adds each phone once.')
+                        : ListView.separated(
+                            itemCount: shown.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+                            itemBuilder: (_, i) => _PhoneCard(phone: shown[i], manager: manager, onChanged: _changed),
+                          ),
+                  ),
+                ]),
       addLabel: 'Add phone',
-      openWhenEmpty: _phones != null && phones.isEmpty,
       addForm: manager ? SidePanel(title: 'Add phone', child: _AddPhoneForm(key: ValueKey(_blank), onSave: _add)) : null,
     );
   }
@@ -135,6 +162,7 @@ class _PhoneCard extends StatelessWidget {
   final VoidCallback onChanged;
 
   static final _when = DateFormat('d MMM, h:mm a');
+  static final _clock = DateFormat('h:mm a');
 
   @override
   Widget build(BuildContext context) {
@@ -145,7 +173,9 @@ class _PhoneCard extends StatelessWidget {
       'retired' => const StatusBadge('Retired'),
       _ => const StatusBadge('In the office', tone: Tone.success),
     };
-    final report = p.lastReportAt == null
+    final report = p.status == 'retired'
+        ? 'Retired: out of the pool for good. Its records stay.'
+        : p.lastReportAt == null
         ? 'No report yet'
         : [
             'Last report ${_when.format(p.lastReportAt!)}',
@@ -159,9 +189,25 @@ class _PhoneCard extends StatelessWidget {
       icon: Icons.phone_android,
       trailing: badge,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (out != null)
-          FactLine(Icons.airport_shuttle_outlined,
-              'With ${out.plateNumber} and ${out.dispatcherName} since ${_when.format(out.at)}'),
+        // The trip the phone counts for, as the server files its door
+        // events, with that trip's van and Dispatcher, said once (28 Nov:
+        // a van and a Dispatcher of the phone's own could disagree with it).
+        if (out != null) ...[
+          if (p.countingFor case final t?)
+            FactLine(Icons.airport_shuttle_outlined,
+                'Counting for ${_clock.format(t.departure)} · ${t.label} · ${out.plateNumber}'
+                '${t.dispatcherName != null ? ' · Dispatcher ${t.dispatcherName}' : ''}')
+          else
+            FactLine(Icons.airport_shuttle_outlined,
+                'On ${out.plateNumber}, which has no trip now: its counts wait for the van\'s next trip.'),
+          FactLine(Icons.schedule, 'Out since ${_when.format(out.at)}'),
+          if (p.countingFor?.dispatcherId case final d? when d != out.dispatcherId)
+            FactLine(
+                Icons.warning_amber_rounded,
+                'Taken out by ${out.dispatcherName}, not this trip\'s Dispatcher. Record the return and '
+                'check it out with the trip to match.',
+                colour: AppColors.warning),
+        ],
         FactLine(Icons.monitor_heart_outlined, report,
             colour: p.silent && p.status == 'checked_out' ? AppColors.danger : null),
         if (p.silent && p.status == 'checked_out')
@@ -197,11 +243,11 @@ class _PhoneCard extends StatelessWidget {
 
   Future<void> _checkout(BuildContext context) async {
     final devices = context.read<DeviceRepository>();
-    final picked = await showDialog<(String, String)>(context: context, builder: (_) => const _CheckoutDialog());
-    if (picked == null || !context.mounted) return;
+    final tripId = await showDialog<String>(context: context, builder: (_) => const _CheckoutDialog());
+    if (tripId == null || !context.mounted) return;
     var warnings = const <String>[];
     final ok = await runAction(context, () async {
-      warnings = await devices.checkout(phone.deviceId, vanId: picked.$1, dispatcherId: picked.$2);
+      warnings = await devices.checkout(phone.deviceId, tripId: tripId);
     }, 'Phone checked out.');
     if (!ok || !context.mounted) return;
     onChanged();
@@ -328,7 +374,9 @@ class _AddPhoneFormState extends State<_AddPhoneForm> {
   }
 }
 
-/// A validated van and a validated Dispatcher, as assignment takes them.
+/// One choice: the trip the phone goes with. Its van and its Dispatcher
+/// come from the trip, so the phone can never be out with a van or a
+/// Dispatcher the trip does not have (28 Nov).
 class _CheckoutDialog extends StatefulWidget {
   const _CheckoutDialog();
 
@@ -337,23 +385,22 @@ class _CheckoutDialog extends StatefulWidget {
 }
 
 class _CheckoutDialogState extends State<_CheckoutDialog> {
-  List<Van>? _vans;
-  List<StaffMember>? _dispatchers;
-  String? _van;
-  String? _dispatcher;
+  static final _clock = DateFormat('h:mm a');
+  List<TripBoardEntry>? _ready;
+  int _notReady = 0;
+  String? _trip;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    final fleet = context.read<FleetRepository>();
-    Future.wait([fleet.listVans(), fleet.listCrew(role: 'dispatcher')]).then((r) {
+    context.read<DispatchRepository>().tripBoard(DateTime.now()).then((trips) {
       if (!mounted) return;
+      final live = [for (final t in trips) if (t.status != 'completed' && t.status != 'cancelled') t];
       setState(() {
-        _vans = [for (final v in r[0] as List<Van>) if (v.operationalStatus == 'active') v];
-        _dispatchers = [
-          for (final d in r[1] as List<StaffMember>) if (d.employmentStatus == 'active') d
-        ];
+        _ready = [for (final t in live) if (t.vanId != null && t.dispatcherId != null) t]
+          ..sort((a, b) => a.departureDatetime.compareTo(b.departureDatetime));
+        _notReady = live.length - _ready!.length;
       });
     }, onError: (Object e) {
       if (mounted) setState(() => _error = e is ApiException ? e.message : '$e');
@@ -362,42 +409,53 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return AlertDialog(
       title: const Text('Check out the phone'),
       content: SizedBox(
-        width: 420,
+        width: 460,
         child: _error != null
             ? Text(_error!)
-            : _vans == null
+            : _ready == null
                 ? const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))
-                : Column(mainAxisSize: MainAxisSize.min, children: [
+                : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Do the setup check first: auto-launch on, battery optimisation off, '
                         'location allowed all the time, the camera clear.'),
                     const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<String>(
-                      initialValue: _van,
-                      decoration: const InputDecoration(labelText: 'Van'),
-                      items: [
-                        for (final v in _vans!)
-                          DropdownMenuItem(value: v.vanId, child: Text('${v.plateNumber} · ${v.operatorName ?? ''}')),
-                      ],
-                      onChanged: (v) => setState(() => _van = v),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    DropdownButtonFormField<String>(
-                      initialValue: _dispatcher,
-                      decoration: const InputDecoration(labelText: 'Dispatcher'),
-                      items: [
-                        for (final d in _dispatchers!) DropdownMenuItem(value: d.userId, child: Text(d.fullName)),
-                      ],
-                      onChanged: (v) => setState(() => _dispatcher = v),
-                    ),
+                    if (_ready!.isEmpty)
+                      Text('No trip today has a van and a Dispatcher yet. Give one on Trips first: '
+                          'the phone goes with the trip\'s van and Dispatcher.', style: text.bodyMedium)
+                    else
+                      DropdownButtonFormField<String>(
+                        initialValue: _trip,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Trip'),
+                        items: [
+                          for (final t in _ready!)
+                            DropdownMenuItem(
+                              value: t.tripId,
+                              child: Text(
+                                '${_clock.format(t.departureDatetime)} · ${t.plateNumber} · '
+                                '${t.dispatcherName ?? ''} · ${t.tripLabel ?? t.routeName}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (v) => setState(() => _trip = v),
+                      ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text('The phone goes with the trip\'s van and its Dispatcher.', style: text.bodySmall),
+                    if (_notReady > 0)
+                      Text(
+                          '$_notReady trip${_notReady == 1 ? '' : 's'} today ${_notReady == 1 ? 'has' : 'have'} no van '
+                          'or no Dispatcher yet and ${_notReady == 1 ? 'is' : 'are'} not listed.',
+                          style: text.bodySmall),
                   ]),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
-          onPressed: _van != null && _dispatcher != null ? () => Navigator.pop(context, (_van!, _dispatcher!)) : null,
+          onPressed: _trip != null ? () => Navigator.pop(context, _trip) : null,
           child: const Text('Check out'),
         ),
       ],

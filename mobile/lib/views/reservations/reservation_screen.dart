@@ -501,6 +501,16 @@ class _ReservationScreenState extends State<ReservationScreen> {
   /// Status, as a sentence with a next step.
   ({StatusTone tone, IconData icon, String title, String body}) _state(UvTripModel trip) {
     final vm = _viewModel;
+    // The server's own notice, said on the screen too (30 Nov).
+    if (vm.tripCalledOff) {
+      return (
+        tone: StatusTone.danger,
+        icon: Icons.event_busy_outlined,
+        title: 'Trip cancelled by the cooperative',
+        body: 'This trip will not run. Please see the terminal office about your ticket. '
+            'Book again if you still want to travel.',
+      );
+    }
     if (vm.isCancelled) {
       return (
         tone: StatusTone.danger,

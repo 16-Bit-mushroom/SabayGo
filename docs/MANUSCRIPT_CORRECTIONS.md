@@ -15,6 +15,10 @@ Section 11 added 13 October 2026, for the revision 468 data dictionary
 Section 12 added 16 October 2026: where the code settled an [OPEN] point
 of revision 603. Sections 3, 7 and 9 were marked superseded the same day:
 they describe the rev 468 server-side camera check, which is retired.
+Sections 15-21 added 25 November 2026: the Tapo door camera, the model at
+the phone's input size and timed on the phone, "Not counted", who sees a
+van's position (C5), NAHGM measured, where the system runs, and the app
+screenshots after the 20 Nov redesign.
 
 ---
 
@@ -394,3 +398,225 @@ pessimistic locking, SELECT … FOR UPDATE)". Avoid "seat lock".
 **"Hitbox" → "bounding box"** wherever the paper or the slides describe
 what YOLOv8 draws around a detected person (bounding box is the standard
 term in object detection; "bounded box" is not used in the field).
+
+---
+
+## 15. The door camera: a Tapo C110 on the phone's hotspot  (brief rev 721 §5.1 and comparison table "Edge node"; Table 3, export line 124)
+
+The paper (rev 721) says the in-van phone "uses its own camera and GNSS
+receiver" and that the phones "supply the camera, GPS, processor, and
+mobile data". Since 24 Nov the camera may be a separate **TP-Link Tapo
+C110** fixed above the door on wired power, joined to the phone's Wi-Fi
+hotspot. The phone still runs the model (YOLOv8n with ByteTrack), still
+supplies GPS, processing and mobile data, and still sends only door events
+with blurred stills. Its own rear camera stays as the fallback
+(`edge_app/README.md`). The phone model, a bracketed placeholder in the
+brief, is now known (`docs/benchmarks/edge_sweep_2026-10-18.md`; the
+phone reports 7.5 GiB of its 8 GB).
+
+**Suggested replacement, edge node description:**
+
+> Each van carries a dedicated realme 8 5G phone (RMX3241, Android 13,
+> MediaTek Dimensity 700, 8 GB RAM) on vehicle power and a TP-Link Tapo
+> C110 camera fixed above the door. The camera joins the phone's Wi-Fi
+> hotspot and streams 1280 × 720 video to the phone alone; the phone runs
+> YOLOv8n with ByteTrack on that stream, reads GPS, and sends the server
+> only door events, each with a blurred still. No video leaves the van.
+> Where no separate camera is fitted, the phone uses its own rear camera.
+
+**Design rationale, one paragraph wherever the paper justifies edge
+inference:**
+
+> Inference stays on the phone because a camera behind a phone's hotspot
+> cannot be reached by a server across the mobile carrier's network
+> address translation, and streaming video off the van would cost mobile
+> data, lose frames on a weak signal, and carry passengers' faces off the
+> vehicle. A USB camera was rejected because the phone generally cannot
+> charge while it powers one.
+
+**Table 3 (hardware).** If the "Edge AI Inference Node" row still reads
+"Orange Pi 5 or Raspberry Pi 4 … 720p USB webcam" (export line 124),
+replace it with two rows:
+
+| Component | Specification | Use |
+|---|---|---|
+| In-van phone | realme 8 5G (RMX3241), Android 13, MediaTek Dimensity 700, 8 GB RAM, 5G mobile data | Runs YOLOv8n on the door camera's stream, reads GPS, sends door events and blurred stills |
+| Door camera | TP-Link Tapo C110, 1280 × 720, wired power | Fixed above the door; streams to the phone over its hotspot |
+
+**A missing camera is still never a zero.** A stream silent for 15 s is
+closed and retried; while it is down no frame reaches the model, the phone
+reports its camera as not working, and the trip is marked Unaudited, as
+with the phone's own camera. The paper's "never fabricates a count"
+sentence covers it unchanged.
+
+**Accuracy: claim nothing yet.** Two desk tests on 25 Nov counted 5 of 6
+and 7 of 10 crossings. Every miss was an entry, and the phone's trace shows
+the camera was too close (a person filled 97 % of the picture's height).
+They show the path works: camera to phone to server, each count filed on
+the right trip in 1–5 s with its blurred still. They are not an accuracy
+result. Do not quote them, or the about 8 frames per second analysed
+during the test, as performance. The test above a van door and the
+parked-car heat test (the camera is rated 0–40 °C) come first
+(`docs/UPDATE_2026-11-25.md`). For Scope and Limitation:
+
+> At the time of writing the door camera has been tested on a desk only;
+> its counting accuracy when mounted above a van door, and its behaviour in
+> a parked van's heat (it is rated for 0–40 °C), are not yet measured.
+
+---
+
+## 16. The model at the phone's input size, and timed on the phone  (`docs/PAPER_METRICS_SECTION.md` §2.3.2.2; section 10 above)
+
+The evaluation section reports counting accuracy at 640 px only, and its
+latency paragraph says the Orange Pi 5 "was not available for
+measurement". Both are out of date: the phone runs the model at 320 or
+416 px, the same 1,643 images were re-run at those sizes on 16 Nov
+(`docs/benchmarks/ai_count_2026-11-16_*`), and the phone itself was
+benchmarked on 18 Oct. `docs/PAPER_METRICS_SECTION.md` now has both
+changes; if the section is already in the `.docx`, make them there. The
+limitation in section 10 can now name all three sizes.
+
+**New table, placed after Table E (threshold 0.45, the clean images):**
+
+**Table F. Counting accuracy at the phone's input sizes (threshold 0.45)**
+
+| Input size | MAE | Exact count (%) | False alarm, Δ > 0 (%) | Detects 1 concealed (%) |
+|---|---|---|---|---|
+| 640 px (Tables B–E) | 0.34 | 74.7 | 2.7 | 77.5 |
+| 416 px | 0.38 | 74.3 | 2.2 | 76.5 |
+| 320 px | 0.45 | 70.2 | 2.3 | 72.4 |
+
+> The phone runs the model at a smaller input than the 640 pixels
+> evaluated above, so the evaluation was repeated at 416 and 320 pixels on
+> the same images. At 416 pixels little changed: the mean absolute error
+> rose from 0.34 to 0.38 and detection of a single concealed boarding fell
+> by one point, while false alarms stayed near 2 percent. At 320 pixels the
+> error rose to 0.45 and detection fell to 72.4 percent. The 640-pixel
+> results reproduced the earlier run exactly.
+
+**Inference latency, the last sentence.** Replace "These figures were
+obtained on a general-purpose workstation and do not characterise the
+Orange Pi 5 edge device specified in Section 2.3.4, which was not
+available for measurement." with:
+
+> These figures were obtained on a general-purpose workstation. On the
+> in-van phone (realme 8 5G, MediaTek Dimensity 700), YOLOv8n on the CPU
+> with half-precision weights needed a mean of 26.2 ms per frame at 320
+> pixels (95th percentile 29.2 ms) and 45.4 ms at 416 pixels (49.5 ms),
+> faster than the phone's GPU at both sizes, with no thermal throttling
+> over a 9.5-minute bench run. These are bench measurements; the frame
+> rate sustained over a full trip on vehicle power has not yet been
+> measured, and no operating frame rate is claimed.
+
+---
+
+## 17. The before-departure count says "Not counted", never 0  (brief rev 721 comparison table "Detection"; §4.2)
+
+Built 16 and 20 Nov. The paper already says the system never fabricates a
+count and marks a trip with no reporting phone Unaudited. The Dispatcher's
+before-departure screen now follows the same rule. Add, where the paper
+describes the Dispatcher checking aboard against listed before Depart:
+
+> Until the door camera has reported, the Dispatcher's screen shows the
+> count as "Not counted" rather than as a number. A count of zero is shown
+> only from a camera that is reporting while the van is still at the
+> terminal; a camera attached after departure cannot supply a
+> before-departure count, and the trip stays Unaudited.
+
+---
+
+## 18. Who can see where a van is (the group's decision C5)  (brief rev 721 comparison table "NAHGM"; Data Privacy)
+
+Rev 721 puts the passenger's live position and ETA out of scope, but the
+app still shows a passenger the van on their own trip, and since 16 Nov
+the server limits who sees any van's position (decided 12 Nov;
+`docs/SabayGo-System-Information.md`, D8). Either keep the passenger map
+out of scope (the paper stays accurate, and the map is an extra the study
+does not evaluate) or describe it with section 19's limitation. Either
+way the privacy rule belongs in the Data Privacy part, because the office's
+map uses the same data:
+
+> Because the operator always drives the van, a van's position is personal
+> data about the operator under the Data Privacy Act of 2012 (RA 10173).
+> Positions are therefore shown only to signed-in users with a purpose: a
+> passenger sees the van only for a trip on which they hold a seat, and
+> only while it is boarding or on the road, while the cooperative's staff
+> see the vans they manage. A trip's GPS trail is not shown to passengers
+> after the trip ends.
+
+---
+
+## 19. NAHGM, measured  (brief rev 721 "NAHGM"; the evaluation chapter)
+
+The NAHGM benchmark (`docs/benchmarks/nahgm_2026-11-16_1527.txt`, 16 Nov,
+the real Ecoland–Cotabato road from OpenStreetMap) gives results the paper
+can use:
+
+- **Cost.** Matching a GPS fix to its nearest stop took 2.0 µs; the
+  estimates to the stops ahead, 8.3 µs per call (in process).
+- **Load.** One backend worker accepted 50 vans each sending one fix per
+  second, without error, at a 95th percentile of 0.48 s per fix (100 vans:
+  1.9 s, past one worker). Client, server and database ran on one laptop.
+- **Matching.** With GPS error up to 30 m and up to 30 % of fixes lost, the
+  nearest stop was always the next or the last stop (0 % elsewhere): what
+  the "general location" of a capacity alert or driving flag needs.
+- **Limitation, only if the paper mentions arrival times.** NAHGM sums
+  straight-line hops between stops, and the road is 1.26 times longer
+  (228 km against 181 km), so with an accurate speed its estimates run
+  early by about a quarter of the remaining time. The next stop also drops
+  out of the estimates once the van is past half the straight-line distance
+  to it, 28–64 min before arrival. `docs/KNOWN_ISSUES.md` keeps it open.
+
+Suggested sentence for the evaluation:
+
+> On a single laptop, the location service accepted one GPS fix per second
+> from each of 50 simulated vans without error, with a 95th-percentile
+> processing time of 0.48 s per fix; matching a fix to its nearest stop
+> took about 2 microseconds.
+
+---
+
+## 20. Where the system runs: a laptop now, a cloud server designed  (Tables 3 and 4; Scope and Limitation; Data Privacy)
+
+For the tests, one laptop on the venue's network runs MySQL, the backend
+and the console. The console works on any network as built, test phones
+type the laptop's address on the sign-in screen (or reach it over their
+USB cable, `usb_phones.sh`), and the camera phone reports over Wi-Fi. A
+deployment design exists (`docs/DEPLOYMENT.md`): one cloud server at a
+fixed HTTPS address, release apps built once with it, the camera phone on
+mobile data. It is **not built**, and waits on five decisions: hosting,
+domain, SOS texts, where the data is stored, and how the app reaches
+phones. Until then the paper should not describe a deployed server. For
+Scope and Limitation:
+
+> The prototype was tested with its server on a laptop on the terminal's
+> local network. A cloud deployment at a fixed web address has been
+> designed but was not carried out within the study.
+
+Once it is built: add the server row to Tables 3 and 4 (the cloud server,
+its region, Caddy, Docker), and state in the Data Privacy part that
+passenger accounts, trips, GPS readings and door stills are kept on a
+hosted server outside the cooperative, with A2Z's agreement, and that
+door stills are deleted when their retention period ends.
+
+---
+
+## 21. App screenshots predate the 20 Nov redesign  (Figures 10–21, export lines 562–627)
+
+The passenger and Dispatcher screens were redesigned on 20 Nov
+(`mobile/DESIGN.md`). Retake every app figure from the current build,
+signed in with the test accounts and using the made-up van TST-1023, so
+that no real plate or name appears. If these figures are still in the
+revised paper:
+
+- **Figure 10 (Automated Fare Collection Gateway)** and **Figure 11
+  (Electronic Ticket & QR Code)** show what rev 721 removed: payment is in
+  cash and there is no QR ticket. Replace them with the reservation screen
+  and its booking code, and the Dispatcher's passenger list with Mark Paid.
+- **Figure 12 (Active Trips and History View)** becomes My trips;
+  **Figure 14 (Passenger Profile Management)** becomes Profile, which now
+  lists the passenger's rented vans.
+- **Console figures (13, 15–21):** retake those whose screen changed, with
+  captions in rev 721's words (operator, Dispatcher, Trip Schedules, Total
+  fees, Balance). **Figure 19 (Driver Onboarding Form):** the driver is the
+  operator, who has no login, so the caption becomes operator registration.

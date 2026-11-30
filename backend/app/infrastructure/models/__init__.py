@@ -477,7 +477,9 @@ class Trip(Base):
     unaudited_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
     unaudited_reason: Mapped[str | None] = mapped_column(String(16))
     # The 15 % before Start (brief 2.1): 'paid', 'overridden' by the
-    # Terminal Manager, or 'left_unpaid' when the system started it.
+    # Terminal Manager, or 'left_unpaid' when the system started it. Both
+    # turn 'paid' once the van's statement is paid (30 Nov); the override
+    # stays on record in payment_override_by/_at/_note.
     payment_status: Mapped[str] = mapped_column(String(16), default="unpaid")
     list_locked_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
     crew_aboard: Mapped[int] = mapped_column(TINYINT(unsigned=True), default=0)

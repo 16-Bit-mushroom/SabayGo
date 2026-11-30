@@ -101,9 +101,9 @@ Moved out of CLAUDE.md on 24 Oct 2026.
 - **The model-evaluation report exists**:
   `docs/benchmarks/ai_count_2026-10-09_full.txt` (COCO val2017, all
   degradation conditions, five-point threshold sweep, `yolov8n.pt` at
-  640 px). The phone runs the same weights at 320 or 416 px, so the
-  paper should say the counting error is at 640 px until a re-run at the
-  phone's size exists. No staged in-van set yet (see
+  640 px). The re-run at the phone's 416 and 320 px exists (16 Nov,
+  `ai_count_2026-11-16_*`); its wording for the paper is
+  `MANUSCRIPT_CORRECTIONS.md` section 16. No staged in-van set yet (see
   `ai_service/eval/README.md`).
 - **There is no physical door sensor.** "Door" means the door line in the
   phone camera's view (door events); say it that way in the paper.

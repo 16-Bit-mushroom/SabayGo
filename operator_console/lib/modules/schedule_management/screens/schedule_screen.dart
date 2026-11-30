@@ -172,7 +172,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ? LoadError(message: _error!, onRetry: _load)
               : _buildTable(),
       addLabel: 'Add trip schedule',
-      openWhenEmpty: _templates != null && _templates!.isEmpty,
       // Like Route and Fares: a step that waits says why and how to get
       // there, not an empty form.
       addForm: SidePanel(
@@ -231,7 +230,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               icon: Icons.calendar_month_outlined,
               title: 'No trip schedules yet',
               hint: _routes.any((r) => r.isActive)
-                  ? 'Add the first one with the form on the right.'
+                  ? 'Press Add trip schedule above to add the first one.'
                   : 'A trip schedule needs a route in service first.',
             )
           : LayoutBuilder(builder: (context, c) {

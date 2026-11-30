@@ -568,6 +568,11 @@ class Statements:
                     # on record -- settled_at after departed_at, and the Left
                     # unpaid alert raised at the departure.
                     Trip.payment_status == "left_unpaid",
+                    # Let go under the Terminal Manager's override, paid
+                    # now (30 Nov): the payment status says whether
+                    # anything is owed; who lifted the block, when and
+                    # why stay in payment_override_by/_at/_note.
+                    Trip.payment_status == "overridden",
                 ))
             )).scalars():
                 trip.payment_status = "paid"

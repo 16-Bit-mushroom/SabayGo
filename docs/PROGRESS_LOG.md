@@ -2921,3 +2921,137 @@ and served by `operator_console/tool/serve_web.py 3002 mobile/build/web`
 for the beta, on `localhost:3002` and the hotspot address. "I'm here to
 pay" still needs a phone: a browser shares no location over plain http
 from another computer.
+
+### A phone goes out with a trip, not a van and a Dispatcher of its own (28 Nov)
+
+The console's check-out asked for a van and a Dispatcher apart from the
+trip, so the two could disagree with it: the realme went out with
+LCT-9042 and Liza while the 12:35 trip on LCT-9042 was Nonoy's. Check-out
+now takes the trip (`POST /devices/{id}/checkout {"trip_id"}`): its van
+and its Dispatcher come from it, a trip with no van or no Dispatcher is
+refused with what to do, and `van_id` + `dispatcher_id` stay for scripts
+and the journey tests (`api/v1/devices.py`, `CheckoutIn`). Each phone in
+`GET /devices` now carries `counting_for`, the trip its door events go to
+by the ledger's own rule (`ledger.trip_for`): the van's running trip,
+else its next assigned one. The Phones card says it once ("Counting for
+12:35 PM · Tapo camera test · LCT-9042 · Dispatcher Nonoy Abellana"),
+shows the time it went out, and warns only if the phone was taken out by
+someone other than the trip's Dispatcher; the check-out dialog is one
+Trip list (today's live trips with a van and a Dispatcher). The Door
+Cameras card no longer names the Dispatcher beside the plate; its trip
+line says what it counts for. The realme's record was returned and
+checked out again with its trip. Proof: `test_edge_ingestion.sh` 101/0
+on the scratch database (new section 11); console `flutter analyze`
+adds nothing, its test passes.
+
+### An empty Setup step keeps its layout (30 Nov)
+
+The owner's finding: once the last phone was retired the Phones page
+changed shape. `StepFrame` (`operator_console/lib/modules/setup/step_frame.dart`)
+opened the add form by itself whenever a list was empty (`openWhenEmpty`,
+the 11 Nov redesign): the header lost its Add button and, on a narrow
+window, the form took the top of the page and pushed the empty notice
+down. The form now opens only from Add, the header keeps Add in every
+state, and the parameter is gone from its six users (Terminals, Route,
+Operators & vans, Staff, Trip Schedules, Phones). Each empty notice names
+its own button ("Press Add phone above…") instead of "the form". Proof:
+console `flutter analyze` adds nothing, its test passes; the rebuilt
+console's empty Phones step checked in the browser.
+- **Retired phones stay on the Phones page** (the owner, same day). The
+  console asked `GET /devices` without `include_retired`, so a phone
+  vanished the moment it was retired and the page turned empty, though
+  the retire dialog says its records stay. The Phones page now asks for
+  them (`DeviceRepository.list(includeRetired: true)`) and lists them
+  after the phones in use, each with its Retired badge and "Retired: out
+  of the pool for good. Its records stay." and no buttons. Setup's queue
+  still counts the usable phones only. Console `flutter analyze` adds
+  nothing; checked in the browser.
+- **Setup keeps its tabs across the top in every state** (the owner, same
+  day). Setup showed its steps as tabs across the top only once everything
+  was done (the Terminal Manager's reference layout) and as a numbered
+  "Set-up queue" on the left (a strip when narrow) while any step was
+  unfinished, or for the Cashier, so retiring the last phone moved the
+  whole menu. It now always shows the tabs (`setup_screen.dart`): a step
+  with something left to do keeps its ochre dot and tooltip, the header
+  says "$done of $total done" and offers Next while set-up is under way,
+  and the dots wait until the steps are counted instead of flashing on
+  every tab. The queue, its strip and the done-state list (`_Queue`,
+  `_Strip`, `_Slot`, `_RecordsNav`, `_NowPill`) are removed, about 490
+  lines. Console `flutter analyze` adds nothing, its test passes; checked
+  in the browser with Phones unfinished.
+- **Phones: an Active / Retired filter** (the owner, same day). The
+  Phones list opens on **Active (n)**, the phones in the office or out
+  with a van, and **Retired (n)** shows the retired ones with their
+  records; the same segmented switch, counts in the labels, as
+  Operators & vans. Each side has its own empty notice ("No phones in
+  use", "No retired phones"). Console `flutter analyze` adds nothing, its
+  test passes; both sides checked in the browser.
+
+### Beta run on the live system, and a seat on a voided trip (30 Nov)
+
+A full run as every role through the apps' API, with every amount
+recomputed (`docs/test-reports/beta_run_2026-11-30.md`): bookings,
+walk-ins, the 15 %, ticket and parking, the operator's share, a disputed
+fare line decided as adjusted, the unpaid release at the cutoff, the
+camera's count holding Depart, an SOS, an override and a late payment on
+the van's statement, and a week of timetable trips. All held. Found: the
+passenger app showed a paid seat on a voided trip as Upcoming, "Paid.
+Your seat is yours". `BookingSummary` and `ReservationViewModel` now
+treat a seat whose trip is cancelled as cancelled (`tripCalledOff`): it
+lists under Cancelled as "Trip cancelled", and its screen says "Trip
+cancelled by the cooperative… see the terminal office about your
+ticket", the server's own notice, with Book again and no "I'm here to
+pay". Proof: `flutter test` 169 pass (two new); checked in the browser.
+- **Decision (the owner, 30 Nov): a voided trip's van still pays the
+  day's parking.** The van was at the terminal that day, so the ₱50 on
+  its statement stands when its trip is voided (the ticket goes; a voided
+  trip owes no DCOTT ticket). The beta run found it; no change to the code.
+
+### An overridden trip reads Paid once its fees are paid (30 Nov)
+
+The owner's decision: the Terminal Manager's override lets a van leave
+before its terminal fees are recorded, and the fees stay on its
+statement; once the statement is paid, the trip turns **Paid**, as a
+Left unpaid trip has since 20 Nov. Before, it read "overridden" for good,
+so a settled van looked as if it still owed. The override itself stays
+on record (`payment_override_by`, `_at`, `_note` are never cleared):
+`/config/trips` now carries `override_by_name`, `override_at` and
+`override_note`, and the console's trip panel says "Let go before its
+fees by {name}, {day and time}: "{reason}"" on every trip that was let
+go, paid or not; a trip still overridden says its fees are not recorded
+yet and stay on the van's balance. The share still reports
+`overridden: true`. Rules: `Statements.record_payment`
+(`application/finance/statement.py`). Migration **041_override_paid**
+(data only, with its down script) turns the trips settled before the
+change Paid: three on the live database. `db/rollback.sh` now honours
+`SABAYGO_DB` as `apply.sh` does; before, it read the live database even
+when the scratch one was named. Proof: `test_trip_lifecycle` 145/0 (four
+new checks: Paid after settling, the reason, who and when, the share's
+flag), `test_van_board` 35/0, `test_special_trips` 74/0, `test_group_f`
+13/0, `test_roadside` 24/0, all on scratch; 041 up, down and up on
+scratch; console `flutter analyze` adds nothing.
+
+### A person-only YOLOv8n, and the phone reads either model (30 Nov)
+
+`ai_service/tools/person_only.py` cuts the pretrained `yolov8n.pt` down
+to its person output: row 0 of the last convolution of each class branch,
+nothing retrained. Output [1, 5, A] instead of [1, 84, A]; 19,197 fewer
+parameters. Its boxes and person scores are the 80-class model's exactly
+(tensor check on every run), and the counts are too: the evaluation
+harness at 320 px gives Tables 1–4 and every per-image row identical to
+16 Nov's run, and both phone files give the same count on 400 frames at
+320 and 416. About 1.5–3 % faster on the laptop CPU. It does not fix the
+hanging-clothes false positive, which is a wrong person score: that
+needs a fine-tune on cabin frames. Report and reasoning:
+`docs/benchmarks/person_only_2026-11-30.md`. `edge_app/tools/
+export_models.sh` now also writes `yolov8n_person_{320,416}.tflite` and
+checks their layout; `Detector.kt` reads the class count from the output
+size (84 or 5 rows), so either file runs as it is. The Benchmark screen
+lists all four files; counting still uses `Link.MODELS` (the 80-class
+files) until a phone Sweep times both. Building the edge app needs the
+full JDK (`jdk21-openjdk`); the JRE alone fails with "does not provide
+the required capabilities: [JAVA_COMPILER]" (then `./gradlew --stop`).
+Proof: edge unit tests 15/0 and `assembleDebug` built; the APK is not
+installed yet.
+- **Full suite, 30 Nov:** 1295 passed, 0 failed, 0 gaps on the scratch
+  database (`docs/test-reports/journeys_20261130_192903.txt`).

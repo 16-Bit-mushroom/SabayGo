@@ -10,8 +10,10 @@ import '../../core/design/tokens.dart';
 /// clicked ([detail]) or the add form after Add ([addForm]) -- and closes
 /// with its ✕, giving the table its width back (progressive disclosure:
 /// a form left open beside every list was the page's clutter). A step
-/// with no records yet opens the form at once ([openWhenEmpty]): there is
-/// nothing else to do there.
+/// with no records yet looks the same: its header keeps Add and its table
+/// shows its empty notice (30 Nov: opening the form by itself when a list
+/// was empty hid Add and pushed the notice down, so the page changed shape
+/// the moment its last record went).
 ///
 /// Wide enough, the table and the panel sit side by side; narrower, the
 /// panel comes first and the table follows at a fixed height.
@@ -26,7 +28,6 @@ class StepFrame extends StatefulWidget {
     this.addForm,
     this.addLabel,
     this.onAdd,
-    this.openWhenEmpty = false,
     this.addOnOpen = false,
   });
 
@@ -47,9 +48,6 @@ class StepFrame extends StatefulWidget {
 
   /// Called when Add is pressed, so the step can drop its selection.
   final VoidCallback? onAdd;
-
-  /// No records yet: the add form is open and has no ✕.
-  final bool openWhenEmpty;
 
   /// Open with the add form showing, once (12 Nov): another page sent the
   /// person here to make one -- the Timetable's "Add a new route".
@@ -80,14 +78,13 @@ class _StepFrameState extends State<StepFrame> {
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    final showingAdd = w.detail == null && w.addForm != null && (_adding || w.openWhenEmpty);
+    final showingAdd = w.detail == null && w.addForm != null && _adding;
     final side = w.detail ?? (showingAdd ? w.addForm : null);
     final scoped = side == null
         ? null
         : _StepFrameScope(
-            // The add form closes with the panel's ✕ unless it is the only
-            // thing the step can show.
-            closeAdd: showingAdd && !w.openWhenEmpty ? () => setState(() => _adding = false) : null,
+            // The add form closes with the panel's ✕.
+            closeAdd: showingAdd ? () => setState(() => _adding = false) : null,
             child: side,
           );
     return Column(

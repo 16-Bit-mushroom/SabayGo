@@ -81,6 +81,9 @@ class TripBoardEntry {
     required this.unauditedReason,
     required this.departureSource,
     required this.changeNote,
+    this.overrideByName,
+    this.overrideAt,
+    this.overrideNote,
     required this.paymentStatus,
     required this.seatCapacity,
     required this.booked,
@@ -122,6 +125,12 @@ class TripBoardEntry {
   /// The terminal fees (brief 2.1: A2Z's 15 %, the DCOTT ticket, the
   /// day's parking): unpaid | paid | overridden | left_unpaid.
   final String paymentStatus;
+  /// The Terminal Manager's override: kept after the fees are paid, so a
+  /// paid trip still says it was let go first, by whom and why (30 Nov).
+  final String? overrideByName;
+  final DateTime? overrideAt;
+  final String? overrideNote;
+  bool get wasOverridden => overrideAt != null;
 
   bool get isAssigned => vanId != null && dispatcherId != null;
   bool get awaitsReview => startReviewStatus == 'pending';
@@ -161,6 +170,9 @@ class TripBoardEntry {
         departureSource: j['departure_source'] as String?,
         changeNote: j['change_note'] as String?,
         paymentStatus: j['payment_status'] as String,
+        overrideByName: j['override_by_name'] as String?,
+        overrideAt: j['override_at'] == null ? null : DateTime.parse(j['override_at'] as String),
+        overrideNote: j['override_note'] as String?,
         seatCapacity: j['seat_capacity'] as int,
         booked: j['booked'] as int,
         checkedIn: j['checked_in'] as int,

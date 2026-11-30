@@ -102,7 +102,7 @@ class _StaffStepState extends State<StaffStep> {
                   empty: const EmptyState(
                     icon: Icons.badge_outlined,
                     title: 'No staff yet',
-                    hint: 'Add a Dispatcher and a Cashier with the form.',
+                    hint: 'Press Add staff member above for a Dispatcher and a Cashier.',
                   ),
                   rows: [
                     for (final s in crew)
@@ -136,7 +136,6 @@ class _StaffStepState extends State<StaffStep> {
       detail: selected == null ? null : _panel(selected),
       addLabel: 'Add staff member',
       onAdd: () => setState(() => _selected = null),
-      openWhenEmpty: _crew != null && crew.isEmpty,
       addForm: !_canEdit
           ? null
           : SidePanel(
