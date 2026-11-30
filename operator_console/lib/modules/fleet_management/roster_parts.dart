@@ -61,10 +61,13 @@ class Roster {
         _ => s,
       };
 
+  /// Active, not "Working" (30 Nov): nothing checks attendance, so the
+  /// console says whether the account may be assigned, not whether the
+  /// person is at work today.
   static String crewStatus(String s) => switch (s) {
-        'active' => 'Working',
+        'active' => 'Active',
         'suspended' => 'Suspended',
-        'inactive' => 'No longer working',
+        'inactive' => 'Inactive',
         _ => s,
       };
 
@@ -170,8 +173,8 @@ class ValidationPanel extends StatelessWidget {
   }
 }
 
-/// A record's working status, changed in place. A dropdown: the office's
-/// words ("No longer working") do not fit three segments in a side panel.
+/// A record's status, changed in place. A dropdown: the office's words
+/// ("Under repair", "Not in use") do not fit three segments in a side panel.
 class StatusPicker extends StatelessWidget {
   const StatusPicker({
     super.key,

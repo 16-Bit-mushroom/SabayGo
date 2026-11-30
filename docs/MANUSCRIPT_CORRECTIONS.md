@@ -19,6 +19,9 @@ Sections 15-21 added 25 November 2026: the Tapo door camera, the model at
 the phone's input size and timed on the phone, "Not counted", who sees a
 van's position (C5), NAHGM measured, where the system runs, and the app
 screenshots after the 20 Nov redesign.
+Sections 22-24 added 30 November 2026: the detector named exactly
+(YOLOv8n, pretrained on COCO, persons only), the terminal fees after an
+override and on a voided trip, and a camera phone checked out for a trip.
 
 ---
 
@@ -620,3 +623,138 @@ revised paper:
   captions in rev 721's words (operator, Dispatcher, Trip Schedules, Total
   fees, Balance). **Figure 19 (Driver Onboarding Form):** the driver is the
   operator, who has no login, so the caption becomes operator registration.
+
+---
+
+## 22. The detector, named exactly: YOLOv8n, pretrained on COCO, persons only  (§2.3.2.1, export line 218; Table 4 "Python" row, line 133; Scope and Limitation, line 76)
+
+The paper says the system uses "a YOLOv8 object detection model" that is
+"pretrained", but never says which of the five YOLOv8 sizes, trained on
+what, at what input size, which classes are counted or at what
+thresholds. A reader cannot reproduce the count from that. The system
+(`ai_service/inference.py`, `edge_app/.../vision/Detector.kt`) uses:
+
+- **YOLOv8n**, the smallest ("nano") model, about 3.2 million parameters;
+- **Ultralytics' weights pretrained on COCO** (80 everyday object classes),
+  unchanged: no training or fine-tuning, and none of the study's images;
+- **the person class only**: a box is a passenger when its person score is
+  at least **0.45**; overlapping boxes are merged by non-maximum
+  suppression at an **IoU of 0.50**;
+- on the in-van phone, the model converted to LiteRT (TensorFlow Lite) at
+  **320 × 320 px** input (416 available), on the CPU in half precision.
+  The evaluation uses the same weights and thresholds (Table F, section
+  16, gives 640, 416 and 320 px).
+
+**Add after "…which simplifies the model and speeds up the counting step
+\[20\]." (line 218):**
+
+> SabayGo uses YOLOv8n, the smallest ("nano") of the five YOLOv8 models,
+> with the weights its developer, Ultralytics, pretrained on the COCO
+> dataset of 80 everyday object classes. The weights were used as
+> published, without further training; at about 3.2 million parameters,
+> the model is small enough to run on the in-van phone. Only the person
+> class is counted: a detected box counts as one passenger when its person
+> score is at least 0.45, and boxes that overlap by more than half
+> (intersection over union of 0.50) are merged as one person. On the
+> phone, the model runs on the processor in half precision at an input of
+> 320 by 320 pixels; the evaluation uses the same weights and thresholds.
+
+**The person-only output layer: paste only once the phone counts with it.**
+The model's last layer has also been cut to the person output
+(`ai_service/tools/person_only.py`; `docs/benchmarks/
+person_only_2026-11-30.md`). The phone carries both versions, but counting
+still uses the 80-class one until the phone's own Benchmark has timed
+both. Until then this paragraph is a finding the evaluation can report,
+not a description of the running system:
+
+> Because only the person class is counted, the model's output layer was
+> also cut to that class alone, keeping its pretrained weights unchanged,
+> so that the model no longer computes scores for the other 79 classes.
+> Every detection stayed exactly as before: on all 11,501 evaluation
+> frames at 320 pixels the count was identical to the full model's, while
+> each frame took 1.5 to 3 percent less time on a laptop processor.
+
+**Table 4, the Python row (line 133).** Python no longer runs the model
+"at the edge": the phone runs it in a native Android app. Replace the
+usage with:
+
+> Used for the backend services, the evaluation of the YOLOv8n model on
+> the test images, and processing location-based check-in coordinates.
+
+and add a row:
+
+> | Kotlin | Used for the in-van phone's app, which runs YOLOv8n (LiteRT) on the door camera's stream, reads GPS, and reports door events to the server. |
+
+**Scope and Limitation (line 76), after "…in-van lighting and camera
+placement":**
+
+> The model was pretrained on everyday photographs rather than van
+> interiors, so an object shaped like a person, such as clothing hung
+> near the door, can be counted as a passenger. This was observed during
+> testing, and correcting it would require retraining the model on
+> labelled images of the cabin.
+
+---
+
+## 23. Terminal fees: an override delays them, never waives them; a voided trip's parking  (brief rev 721 §4.2 Rules; the `TripSchedules` dictionary, `PaymentStatus` row)
+
+The paper sets `PaymentStatus = 'Overridden'` when the Terminal Manager
+lets a trip start before its terminal fees are recorded, and stops there,
+so an overridden trip reads as unsettled for good, even after the van
+pays. Since 30 Nov (the owner's decision; migration 041) an overridden
+trip becomes `'Paid'` once its van's statement is paid, as a
+`'Left_Unpaid'` one already did. The override columns are never cleared.
+
+**`PaymentStatus` row, the description.** Replace with:
+
+> 'Paid' when the terminal fees are recorded; 'Overridden' after the
+> Terminal Manager lets the trip start before they are recorded;
+> 'Left_Unpaid' when the system started a trip whose fees were not
+> recorded. An 'Overridden' or 'Left_Unpaid' trip becomes 'Paid' once its
+> van's statement is paid, and PaymentOverrideBy, PaymentOverrideAt and
+> PaymentOverrideNote are kept, so the override stays on record.
+
+**Where the paper describes the override, add:**
+
+> An override lets a van leave before its terminal fees are recorded; it
+> does not waive them. The fees stay on the van's balance until the
+> Cashier records them, and once they are, the trip reads as paid while
+> the office can still see who let it go, when, and the written reason.
+
+**Where the paper gives the ₱50 parking fee, add** (the owner's decision,
+30 Nov):
+
+> The parking fee is owed once a van has been at the terminal that day,
+> even if its only trip is voided; a voided trip owes no DCOTT ticket.
+
+**Where the paper describes cancellation, add** (built 30 Nov):
+
+> When the cooperative voids a trip, each passenger holding a seat on it
+> is told in the app that the trip was cancelled by the cooperative. A
+> passenger who has already paid is directed to the terminal office about
+> the fare, since the system records cash payments but does not refund
+> them.
+
+---
+
+## 24. A camera phone is checked out for a trip  (brief rev 721 §5.5 Phone custody; `Edge_Devices` and `Device_Checkouts`, Tables 37–38; the role table, "Check a phone out")
+
+The paper has the office check a phone out "to a Dispatcher and van",
+chosen separately. Since 28 Nov the office picks one thing, the trip, and
+the van and Dispatcher are the trip's, so a phone cannot go out with a
+van and a Dispatcher that do not belong together. The schema is
+unchanged: `Device_Checkouts` still stores the van and the Dispatcher,
+and door events are still matched to the van's trip by time.
+
+**The role table.** Replace "Check a phone out (after the setup check) to
+a Dispatcher and van, and receive it back" with:
+
+> Check a phone out for a trip (after the setup check), which assigns it
+> to that trip's van and Dispatcher, and receive it back
+
+**Where the paper describes the phone pool, add:**
+
+> The office checks a phone out for a particular trip, so it goes out
+> with that trip's van and Dispatcher. The office's phone list shows
+> which trip each phone is counting for, and warns when the trip's
+> Dispatcher is no longer the one holding the phone.

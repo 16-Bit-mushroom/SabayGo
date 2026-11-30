@@ -78,7 +78,7 @@ class _StaffStepState extends State<StaffStep> {
   static const _columns = [
     RecordColumn('Name', flex: 4),
     RecordColumn('Role', flex: 3),
-    RecordColumn('Work status', flex: 3),
+    RecordColumn('Status', flex: 3),
     RecordColumn('Validation', flex: 2),
   ];
 

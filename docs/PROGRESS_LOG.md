@@ -3055,3 +3055,19 @@ Proof: edge unit tests 15/0 and `assembleDebug` built; the APK is not
 installed yet.
 - **Full suite, 30 Nov:** 1295 passed, 0 failed, 0 gaps on the scratch
   database (`docs/test-reports/journeys_20261130_192903.txt`).
+
+### Post a trip on any day ahead; staff are Active, not Working (30 Nov)
+
+The Post a trip window offered Today or Tomorrow only. Its Day field now
+opens a calendar from today to a year ahead; past days cannot be picked.
+The field reads "Today, Mon 30 Nov", "Tomorrow, Tue 1 Dec" or "Wed 9 Dec",
+and every sentence in the window follows the day chosen. Passengers book
+only `advance_booking_open_days` (7) days ahead, so a trip further out is
+posted at once and the preview says "Booking opens {date}"; the subtitle
+says how far ahead passengers can book (read through the console's
+`PolicyRepository`). The server needed no change: it refuses only a
+departure in the past. Staff status reads **Active / Suspended /
+Inactive** (it was Working / Suspended / No longer working) under a
+column called Status: nothing checks attendance, so the console no longer
+claims anyone is at work. Stored values unchanged. Console `flutter
+analyze` adds nothing; its test passes.
