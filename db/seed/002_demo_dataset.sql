@@ -303,7 +303,7 @@ CALL seed_booking('BKG-A2Z-U001', 'TRIP-A2Z-TAG-D1-0600', 'USER-PAX-DEMO-0001', 
 CALL seed_booking('BKG-A2Z-U002', 'TRIP-A2Z-TAG-D1-0600', 'USER-PAX-DEMO-0003', NULL, 'app', 1, 4, 2, 100.00, 'confirmed', NOW() - INTERVAL 2 HOUR);
 CALL seed_booking('BKG-A2Z-U003', 'TRIP-A2Z-DIG-D1-0630', 'USER-PAX-DEMO-0005', NULL, 'app', 1, 3, 1, 110.00, 'confirmed', NOW() - INTERVAL 5 HOUR);
 CALL seed_booking('BKG-A2Z-U004', 'TRIP-A2Z-MAT-D1-0700', 'USER-PAX-DEMO-0002', NULL, 'app', 1, 3, 1, 250.00, 'confirmed', NOW() - INTERVAL 1 HOUR);
-CALL seed_booking('BKG-A2Z-U005', 'TRIP-A2Z-MAT-D1-0700', 'USER-PAX-DEMO-0006', NULL, 'app', 1, 3, 2, 250.00, 'pending', NOW() - INTERVAL 4 MINUTE);
+CALL seed_booking('BKG-A2Z-U005', 'TRIP-A2Z-MAT-D1-0700', 'USER-PAX-DEMO-0006', NULL, 'app', 1, 3, 2, 250.00, 'confirmed', NOW() - INTERVAL 4 MINUTE);
 -- U005 has reserved but not yet paid: the seat is held against the 14
 -- until the Dispatcher marks it Paid at the terminal, or the cutoff job
 -- releases it (brief 2.1). This is the seat the demo marks Paid.
@@ -336,29 +336,16 @@ CALL seed_booking('BKG-A2Z-P108', @t, NULL, 'Dennis Uy',      'walk_in', 1, 4, 6
 CALL seed_booking('BKG-A2Z-P109', @t, NULL, 'Mae Lumbao',     'walk_in', 1, 3, 7,  75.00, 'boarded', @dep - INTERVAL 5 MINUTE);
 CALL seed_booking('BKG-A2Z-P110', @t, NULL, 'Arnel Bustamante', 'walk_in', 1, 4, 8, 100.00, 'boarded', @dep - INTERVAL 3 MINUTE);
 CALL seed_booking('BKG-A2Z-P111', @t, NULL, 'Junjun Sarabia', 'walk_in', 1, 4, 9, 100.00, 'boarded', @dep - INTERVAL 1 MINUTE);
--- Remittance received in full: cash 100+100+75+100+100 = 475
-INSERT INTO cash_remittances (remittance_id, trip_id, collected_by_user_id, expected_amount, declared_amount, received_amount, variance, status, submitted_at, received_at, received_by_user_id, notes, created_at)
-VALUES ('REM-A2Z-P1-TAG0600', @t, 'USER-DISPATCHER-0002', 475.00, 475.00, 475.00, 0.00, 'received', @dep + INTERVAL 140 MINUTE, @dep + INTERVAL 150 MINUTE, 'USER-CASHIER-0001', NULL, @dep + INTERVAL 140 MINUTE);
--- Audits: reconciled at the door, then a +1 on leg 2 the office already resolved.
-INSERT INTO yolov8_audit_logs (audit_id, trip_id, leg_sequence, triggered_by_user_id, trigger_type, visual_count, booked_count, variance, model_version, inference_ms, confidence_avg, resolution_status, resolved_by_user_id, resolved_at, resolution_notes, captured_at) VALUES
-  ('AUD-A2Z-P1-TAG-01', @t, 1, 'USER-DISPATCHER-0002', 'door_close', 8, 8, 0, 'yolov8n-1.0', 131, 0.912, 'reconciled', NULL, NULL, NULL, @dep + INTERVAL 3 MINUTE),
-  ('AUD-A2Z-P1-TAG-02', @t, 2, NULL, 'gps_node', 9, 8, 1, 'yolov8n-1.0', 118, 0.887, 'resolved', 'USER-MANAGER-0001', @dep + INTERVAL 160 MINUTE, 'A walk-in from Ecoland was logged 12 minutes after the frame. Fare recorded; no leakage.', @dep + INTERVAL 20 MINUTE);
 
--- --- Yesterday, Ecoland-Tagum 09:00 (no camera). Cash still in hand: the
---     Dispatcher has not remitted yet, so the office sees cash_in_hand, not
---     unreconciled.
+-- --- Yesterday, Ecoland-Tagum 09:00 (no camera).
 SET @t = 'TRIP-A2Z-TAG-P1-0900'; SET @dep = TIMESTAMP(@p1, '09:00:00');
 CALL seed_booking('BKG-A2Z-P121', @t, 'USER-PAX-DEMO-0005', NULL, 'app', 1, 4, 1, 100.00, 'boarded', @dep - INTERVAL 6 HOUR);
 CALL seed_booking('BKG-A2Z-P122', @t, NULL, 'Teodoro Mahinay', 'walk_in', 1, 4, 2, 100.00, 'boarded', @dep - INTERVAL 8 MINUTE);
 CALL seed_booking('BKG-A2Z-P123', @t, NULL, 'Cristy Bael',     'walk_in', 1, 2, 3,  60.00, 'boarded', @dep - INTERVAL 6 MINUTE);
 CALL seed_booking('BKG-A2Z-P124', @t, NULL, 'Arnel Dizon',     'walk_in', 1, 4, 4, 100.00, 'boarded', @dep - INTERVAL 2 MINUTE);
 CALL seed_booking('BKG-A2Z-P125', @t, NULL, 'Josefa Lumanog', 'walk_in', 1, 4, 5, 100.00, 'boarded', @dep - INTERVAL 1 MINUTE);
-INSERT INTO cash_remittances (remittance_id, trip_id, collected_by_user_id, expected_amount, declared_amount, received_amount, variance, status, submitted_at, received_at, received_by_user_id, notes, created_at)
-VALUES ('REM-A2Z-P1-TAG0900', @t, 'USER-DISPATCHER-0005', 360.00, NULL, NULL, NULL, 'pending', NULL, NULL, NULL, NULL, @dep + INTERVAL 100 MINUTE);
 
--- --- Yesterday, Ecoland-Digos 06:30 (camera van). Remittance SHORT by 45:
---     disputed. Plus an audit the model got wrong (ignored) and one still
---     waiting in the queue.
+-- --- Yesterday, Ecoland-Digos 06:30 (camera van).
 SET @t = 'TRIP-A2Z-DIG-P1-0630'; SET @dep = TIMESTAMP(@p1, '06:30:00');
 CALL seed_booking('BKG-A2Z-P131', @t, 'USER-PAX-DEMO-0005', NULL, 'app', 1, 3, 1, 110.00, 'boarded', @dep - INTERVAL 15 HOUR);
 CALL seed_booking('BKG-A2Z-P132', @t, 'USER-PAX-DEMO-0004', NULL, 'app', 1, 3, 2, 110.00, 'boarded', @dep - INTERVAL 2 HOUR);
@@ -366,43 +353,26 @@ CALL seed_booking('BKG-A2Z-P133', @t, NULL, 'Lorna Quijano',  'walk_in', 1, 3, 3
 CALL seed_booking('BKG-A2Z-P134', @t, NULL, 'Rey Bantilan',   'walk_in', 1, 3, 4, 110.00, 'boarded', @dep - INTERVAL 7 MINUTE);
 CALL seed_booking('BKG-A2Z-P135', @t, NULL, 'Nina Cagas',     'walk_in', 1, 2, 5,  70.00, 'boarded', @dep - INTERVAL 4 MINUTE);
 CALL seed_booking('BKG-A2Z-P136', @t, NULL, 'Bebot Ledesma',  'walk_in', 1, 3, 6, 110.00, 'boarded', @dep - INTERVAL 1 MINUTE);
-INSERT INTO cash_remittances (remittance_id, trip_id, collected_by_user_id, expected_amount, declared_amount, received_amount, variance, status, submitted_at, received_at, received_by_user_id, notes, created_at)
-VALUES ('REM-A2Z-P1-DIG0630', @t, 'USER-DISPATCHER-0004', 400.00, 400.00, 355.00, -45.00, 'disputed', @dep + INTERVAL 110 MINUTE, @dep + INTERVAL 125 MINUTE, 'USER-CASHIER-0001', 'Sta. Cruz walk-in fare missing from the envelope. Conductor to explain.', @dep + INTERVAL 110 MINUTE);
-INSERT INTO yolov8_audit_logs (audit_id, trip_id, leg_sequence, triggered_by_user_id, trigger_type, visual_count, booked_count, variance, model_version, inference_ms, confidence_avg, resolution_status, resolved_by_user_id, resolved_at, resolution_notes, captured_at) VALUES
-  ('AUD-A2Z-P1-DIG-01', @t, 1, 'USER-DISPATCHER-0004', 'door_close', 6, 5, 1, 'yolov8n-1.0', 124, 0.731, 'ignored', 'USER-MANAGER-0001', @dep + INTERVAL 130 MINUTE, 'Child on a parent''s lap counted as a passenger. Model, not a stowaway.', @dep + INTERVAL 2 MINUTE),
-  ('AUD-A2Z-P1-DIG-02', @t, 2, NULL, 'gps_node', 7, 5, 2, 'yolov8n-1.0', 119, 0.902, 'pending', NULL, NULL, NULL, @dep + INTERVAL 55 MINUTE);
 
--- --- Yesterday, Ecoland-Mati 07:00 (no camera). Quiet, fully reconciled.
+-- --- Yesterday, Ecoland-Mati 07:00 (no camera).
 SET @t = 'TRIP-A2Z-MAT-P1-0700'; SET @dep = TIMESTAMP(@p1, '07:00:00');
 CALL seed_booking('BKG-A2Z-P141', @t, 'USER-PAX-DEMO-0002', NULL, 'app', 1, 3, 1, 250.00, 'boarded', @dep - INTERVAL 40 HOUR);
 CALL seed_booking('BKG-A2Z-P142', @t, 'USER-PAX-DEMO-0006', NULL, 'app', 1, 3, 2, 250.00, 'boarded', @dep - INTERVAL 18 HOUR);
 CALL seed_booking('BKG-A2Z-P143', @t, NULL, 'Ismael Baguio',   'walk_in', 1, 3, 3, 250.00, 'boarded', @dep - INTERVAL 11 MINUTE);
 CALL seed_booking('BKG-A2Z-P144', @t, NULL, 'Perla Manriquez', 'walk_in', 1, 2, 4, 180.00, 'boarded', @dep - INTERVAL 3 MINUTE);
-INSERT INTO cash_remittances (remittance_id, trip_id, collected_by_user_id, expected_amount, declared_amount, received_amount, variance, status, submitted_at, received_at, received_by_user_id, notes, created_at)
-VALUES ('REM-A2Z-P1-MAT0700', @t, 'USER-DISPATCHER-0003', 430.00, 430.00, 430.00, 0.00, 'received', @dep + INTERVAL 260 MINUTE, @dep + INTERVAL 275 MINUTE, 'USER-CASHIER-0001', NULL, @dep + INTERVAL 260 MINUTE);
 
--- --- Two days ago, Ecoland-Tagum 06:00. Camera unreachable at the door
---     (failed audit -- the node refused to invent a number), then fine.
+-- --- Two days ago, Ecoland-Tagum 06:00.
 SET @t = 'TRIP-A2Z-TAG-P2-0600'; SET @dep = TIMESTAMP(@p2, '06:00:00');
 CALL seed_booking('BKG-A2Z-P151', @t, 'USER-PAX-DEMO-0001', NULL, 'app', 1, 4, 1, 100.00, 'boarded', @dep - INTERVAL 10 HOUR);
 CALL seed_booking('BKG-A2Z-P152', @t, 'USER-PAX-DEMO-0003', NULL, 'app', 1, 4, 2, 100.00, 'boarded', @dep - INTERVAL 5 HOUR);
 CALL seed_booking('BKG-A2Z-P153', @t, NULL, 'Gina Pardillo',  'walk_in', 1, 4, 3, 100.00, 'boarded', @dep - INTERVAL 9 MINUTE);
 CALL seed_booking('BKG-A2Z-P154', @t, NULL, 'Boyet Lacson',   'walk_in', 1, 3, 4,  75.00, 'boarded', @dep - INTERVAL 4 MINUTE);
-INSERT INTO cash_remittances (remittance_id, trip_id, collected_by_user_id, expected_amount, declared_amount, received_amount, variance, status, submitted_at, received_at, received_by_user_id, notes, created_at)
-VALUES ('REM-A2Z-P2-TAG0600', @t, 'USER-DISPATCHER-0002', 175.00, 175.00, 175.00, 0.00, 'received', @dep + INTERVAL 130 MINUTE, @dep + INTERVAL 140 MINUTE, 'USER-CASHIER-0001', NULL, @dep + INTERVAL 130 MINUTE);
-INSERT INTO yolov8_audit_logs (audit_id, trip_id, leg_sequence, triggered_by_user_id, trigger_type, visual_count, booked_count, variance, model_version, inference_ms, confidence_avg, resolution_status, resolved_by_user_id, resolved_at, resolution_notes, captured_at) VALUES
-  ('AUD-A2Z-P2-TAG-01', @t, 1, 'USER-DISPATCHER-0002', 'door_close', 0, 3, 0, NULL, NULL, NULL, 'failed', NULL, NULL, 'Camera node unreachable (502). No count recorded.', @dep + INTERVAL 2 MINUTE),
-  ('AUD-A2Z-P2-TAG-02', @t, 2, NULL, 'gps_node', 4, 4, 0, 'yolov8n-1.0', 127, 0.934, 'reconciled', NULL, NULL, NULL, @dep + INTERVAL 48 MINUTE);
 
--- --- Two days ago, Ecoland-Digos 06:30. Reconciled.
+-- --- Two days ago, Ecoland-Digos 06:30.
 SET @t = 'TRIP-A2Z-DIG-P2-0630'; SET @dep = TIMESTAMP(@p2, '06:30:00');
 CALL seed_booking('BKG-A2Z-P161', @t, 'USER-PAX-DEMO-0004', NULL, 'app', 1, 3, 1, 110.00, 'boarded', @dep - INTERVAL 7 HOUR);
 CALL seed_booking('BKG-A2Z-P162', @t, NULL, 'Vilma Sarmiento', 'walk_in', 1, 3, 2, 110.00, 'boarded', @dep - INTERVAL 6 MINUTE);
 CALL seed_booking('BKG-A2Z-P163', @t, NULL, 'Oscar Tumulak',   'walk_in', 1, 2, 3,  70.00, 'boarded', @dep - INTERVAL 2 MINUTE);
-INSERT INTO cash_remittances (remittance_id, trip_id, collected_by_user_id, expected_amount, declared_amount, received_amount, variance, status, submitted_at, received_at, received_by_user_id, notes, created_at)
-VALUES ('REM-A2Z-P2-DIG0630', @t, 'USER-DISPATCHER-0004', 180.00, 180.00, 180.00, 0.00, 'received', @dep + INTERVAL 100 MINUTE, @dep + INTERVAL 110 MINUTE, 'USER-CASHIER-0001', NULL, @dep + INTERVAL 100 MINUTE);
-INSERT INTO yolov8_audit_logs (audit_id, trip_id, leg_sequence, triggered_by_user_id, trigger_type, visual_count, booked_count, variance, model_version, inference_ms, confidence_avg, resolution_status, resolved_by_user_id, resolved_at, resolution_notes, captured_at) VALUES
-  ('AUD-A2Z-P2-DIG-01', @t, 1, 'USER-DISPATCHER-0004', 'door_close', 3, 3, 0, 'yolov8n-1.0', 122, 0.951, 'reconciled', NULL, NULL, NULL, @dep + INTERVAL 3 MINUTE);
 
 -- ── SOS recipients ────────────────────────────────────────────────────
 -- Migration 016 ships this policy EMPTY on purpose: in production the
@@ -476,10 +446,11 @@ CALL seed_booking('BKG-A2Z-L302', @t, 'USER-PAX-DEMO-0005', NULL, 'app', 1, 2, 2
 -- Every trip the seed started had its terminal fees handed to the Cashier
 -- and recorded before Start: one statement per van per day, fare lines by
 -- drop-off terminal, fare and income group (brief 2.1-2.2), paid in full.
-INSERT INTO remittances (remittance_id, operator_id, van_id, service_date, rate_pct,
+-- 'fares' (042): these lines carry a share each, the per-fare rule.
+INSERT INTO remittances (remittance_id, operator_id, van_id, service_date, rate_pct, fee_basis,
                          dcott_ticket_fee, parking_fee, terminal_fees_owed,
                          created_at, updated_at)
-SELECT UUID(), v.operator_id, t.van_id, t.service_date, 15.00, 75.00, 50.00, 50.00,
+SELECT UUID(), v.operator_id, t.van_id, t.service_date, 15.00, 'fares', 75.00, 50.00, 50.00,
        MIN(t.started_at), MIN(t.started_at)
   FROM trips t JOIN vans v ON v.van_id = t.van_id
  WHERE t.status IN ('boarding','departed','completed')
@@ -542,6 +513,4 @@ DROP PROCEDURE seed_booking;
 SELECT CONCAT('demo dataset: ',
   (SELECT COUNT(*) FROM routes), ' routes, ',
   (SELECT COUNT(*) FROM trips WHERE trip_id LIKE 'TRIP-A2Z-%'), ' A2Z trips, ',
-  (SELECT COUNT(*) FROM bookings WHERE booking_id LIKE 'BKG-A2Z-%'), ' bookings, ',
-  (SELECT COUNT(*) FROM cash_remittances), ' remittances, ',
-  (SELECT COUNT(*) FROM yolov8_audit_logs), ' audits') AS result;
+  (SELECT COUNT(*) FROM bookings WHERE booking_id LIKE 'BKG-A2Z-%'), ' bookings') AS result;

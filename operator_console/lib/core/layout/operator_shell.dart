@@ -95,7 +95,8 @@ class _OperatorShellState extends State<OperatorShell> {
   // sidebar pins it to its foot.
   late final List<_Hub> _all = [
     _Hub('Overview', Icons.map_outlined, Icons.map, [
-      _Page('Overview', const FleetMapScreen()),
+      // The live map is the Terminal Manager's alone (1 Dec 2026).
+      _Page('Overview', const FleetMapScreen(), managerOnly: true),
       // What each van's phone reads at the door and how it holds up (12 Nov).
       _Page('Door cameras', const DoorCamerasScreen(), managerOnly: true),
     ]),

@@ -16,7 +16,7 @@ class Conversation {
   });
 
   final String id;
-  final String kind; // passenger_dispatcher | office (| legacy conductor_driver)
+  final String kind; // passenger_dispatcher | office
   final String? tripId;
   final String? peerUserId;
   final String peerRole;

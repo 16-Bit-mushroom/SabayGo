@@ -23,6 +23,7 @@ from sqlalchemy import or_, select
 
 from app.api.v1.deps import MANAGER, OFFICE, CurrentUser, SessionDep
 from app.application.operations.van_board import VanBoard, VanState
+from app.application.tracking.access import SEES_EVERY_VAN
 from app.core.db import commit_or_conflict
 from app.core.exceptions import (
     ConflictError,
@@ -398,11 +399,18 @@ async def _check_van_refs(
 
 
 @router.get("/vans/board", response_model=list[VanState], dependencies=[Depends(OFFICE)])
-async def van_board(session: SessionDep) -> list[VanState]:
+async def van_board(session: SessionDep, user: CurrentUser) -> list[VanState]:
     """The Van Status Board (brief 8): each van travelling, out of
     service, on site or not on a trip, with what it still owes of A2Z's
-    share."""
-    return await VanBoard(session).now()
+    share. Where a van is goes to the Terminal Manager alone (1 Dec 2026,
+    `application/tracking/access.py`): the Cashier's board has no position."""
+    rows = await VanBoard(session).now()
+    if user.role not in SEES_EVERY_VAN:
+        for row in rows:
+            row.latitude = row.longitude = row.position_at = None
+            row.position_stale = None
+            row.nearest_stop_name = None
+    return rows
 
 
 @router.get("/vans", response_model=list[VanOut], dependencies=[Depends(OFFICE)])

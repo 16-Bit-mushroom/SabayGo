@@ -139,7 +139,6 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(16))
     account_status: Mapped[str] = mapped_column(String(16), default="active")
-    fcm_token: Mapped[str | None] = mapped_column(String(512))
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
     created_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
     updated_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
@@ -205,7 +204,6 @@ class PassengerSettings(Base):
 
     user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
     push_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    tailored_schedules: Mapped[bool] = mapped_column(Boolean, default=True)
     trip_updates: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -594,31 +592,6 @@ class CheckIn(Base):
     undone_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
 
 
-# ======================================================================
-# Audit
-# ======================================================================
-class Yolov8AuditLog(Base):
-    __tablename__ = "yolov8_audit_logs"
-
-    audit_id: Mapped[str] = mapped_column(UUID_PK, primary_key=True)
-    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.trip_id"))
-    leg_sequence: Mapped[int | None] = mapped_column(SmallInteger)
-    triggered_by_user_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.user_id")
-    )
-    trigger_type: Mapped[str] = mapped_column(String(16), default="manual")
-    visual_count: Mapped[int] = mapped_column(SmallInteger)
-    booked_count: Mapped[int] = mapped_column(SmallInteger)
-    variance: Mapped[int] = mapped_column(SmallInteger)
-    model_version: Mapped[str | None] = mapped_column(String(32))
-    inference_ms: Mapped[int | None]
-    confidence_avg: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
-    snapshot_url: Mapped[str | None] = mapped_column(String(512))
-    resolution_status: Mapped[str] = mapped_column(String(16), default="pending")
-    resolved_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
-    resolved_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
-    resolution_notes: Mapped[str | None] = mapped_column(String(512))
-    captured_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
 
 
 class Notification(Base):
@@ -633,8 +606,6 @@ class Notification(Base):
     related_entity_type: Mapped[str | None] = mapped_column(String(32))
     related_entity_id: Mapped[str | None] = mapped_column(String(36))
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
-    fcm_message_id: Mapped[str | None] = mapped_column(String(128))
-    delivery_status: Mapped[str] = mapped_column(String(16), default="queued")
     created_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
 
 
@@ -685,6 +656,10 @@ class Remittance(Base):
     booked_income: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     walk_in_income: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     rate_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    # The rule the statement opened under (042): 'fares' (15 % of each paid
+    # fare, until 1 Dec 2026) or 'full_van' (a route trip's 15 % fixed on
+    # its seat capacity at the full-route fare).
+    fee_basis: Mapped[str] = mapped_column(String(8), default="full_van")
     remittance_owed: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     held_share: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     # The fixed terminal fees (rev 721 item 13): the DCOTT ticket in force
@@ -862,32 +837,6 @@ class AssistedPickup(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
 
 
-class CashRemittance(Base):
-    """End-of-trip cash handover from crew to office.
-
-    `expected_amount` is computed from the crew member's own cash bookings
-    and never typed in -- the figure a person is measured against must not
-    be editable by that person.
-    """
-
-    __tablename__ = "cash_remittances"
-
-    remittance_id: Mapped[str] = mapped_column(UUID_PK, primary_key=True)
-    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.trip_id"))
-    collected_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id"))
-    expected_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
-    declared_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
-    received_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
-    variance: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
-    status: Mapped[str] = mapped_column(String(16), default="pending")
-    submitted_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
-    received_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
-    received_by_user_id: Mapped[str | None] = mapped_column(
-        ForeignKey("users.user_id")
-    )
-    notes: Mapped[str | None] = mapped_column(String(512))
-    created_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
-    updated_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
 
 
 class TripLocationPing(Base):

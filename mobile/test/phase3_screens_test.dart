@@ -55,7 +55,7 @@ void main() {
       'emergency_contact_number': '09008234567',
       'role': 'passenger',
     },
-    '/users/me/settings': {'push_enabled': true, 'trip_updates': true, 'tailored_schedules': false},
+    '/users/me/settings': {'push_enabled': true, 'trip_updates': true},
     '/users/me/saved-destinations': [
       {'destination_id': 'D1', 'label': "Mom's house", 'address': 'Digos City', 'terminal_id': null},
     ],
@@ -74,9 +74,9 @@ void main() {
         },
         {
           'notification_id': 'N2',
-          'type': 'tailored_schedule',
-          'title': 'Morning vans to Digos',
-          'message': 'New departures to your saved destination "Mom\'s house" are open for booking.',
+          'type': 'departure_reminder',
+          'title': 'Pay before 7:00 AM',
+          'message': 'Your seat on the 7:30 AM van to Digos is not paid yet. Pay the Dispatcher at the terminal.',
           'created_at': now.subtract(const Duration(days: 2)).toIso8601String(),
           'is_read': true,
           'related_entity_type': null,
@@ -234,14 +234,16 @@ void main() {
     await pumpScreen(tester, wrap(const Scaffold(body: ProfileScreen())));
     await settle(tester);
     expect(find.text('Changes to my trips'), findsOneWidget);
-    expect(find.byType(Switch), findsNWidgets(3));
+    // Two: the saved-destination switch went with the notice it promised (044).
+    expect(find.text('Departures to my saved destinations'), findsNothing);
+    expect(find.byType(Switch), findsNWidgets(2));
   });
 
-  testWidgets('updates · "Book a seat" goes Home without throwing', (tester) async {
+  testWidgets('updates · each notice shows its kind, and no button for a notice the server never sends', (tester) async {
     await pumpScreen(tester, wrap(const Scaffold(body: NotificationsScreen())));
     await settle(tester);
-    await tester.tap(find.text('Book a seat'));
-    await settle(tester);
+    expect(find.text('REMINDER'), findsNWidgets(2));
+    expect(find.text('Book a seat'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

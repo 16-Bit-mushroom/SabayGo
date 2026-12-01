@@ -74,6 +74,9 @@ pings() { sql "SELECT COUNT(*) FROM trip_location_pings WHERE ${1}"; }
 ping_sql() { sql "INSERT INTO trip_location_pings (trip_id, van_id, latitude, longitude, recorded_at) VALUES ($1, '$2', 7.0731, 125.6128, NOW())"; }
 
 OT=$(login manager); CT=$(login cashier); DT=$(login dispatcher); PT=$(login passenger)
+# A fare-line dispute holds evidence; since 1 Dec only a statement under the
+# per-fare rule ('fares') has fare lines that can be disputed.
+code PUT /config/policies/fee_basis '{"policy_value":"fares"}' "$OT" >/dev/null
 [ -n "$OT" ] && [ -n "$CT" ] && [ -n "$DT" ] && [ -n "$PT" ] && ok "signed in" || { bad "login"; exit 1; }
 is "$(sql "SELECT policy_value FROM cooperative_policies WHERE policy_key = 'retention_days' ORDER BY effective_from DESC LIMIT 1")" 30 \
    "RetentionDays is 30 (assumed)"

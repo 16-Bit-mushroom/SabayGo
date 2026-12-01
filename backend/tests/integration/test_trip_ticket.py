@@ -157,6 +157,10 @@ def main():
     for key in ("start_opens_minutes", "checkin_window_minutes"):
         is_(call("PUT", f"/config/policies/{key}", {"policy_value": "300"}, "manager")[0], 200,
             f"{key} 300 for the test")
+    # The 10 Nov ticket was charged 15 % of each fare ('fares'); the full-van
+    # rule of 1 Dec is test_full_van_fee.sh.
+    is_(call("PUT", "/config/policies/fee_basis", {"policy_value": "fares"}, "manager")[0], 200,
+        "fee_basis 'fares', the rule of the 10 Nov ticket")
 
     s, op = call("POST", "/fleet/operators", {"full_name": "Arnel Bautista", "contact_number": "09171234567",
                                               "license_number": "N03-22-145678", "license_expiry": "2028-12-31"},

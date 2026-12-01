@@ -45,7 +45,7 @@ from decimal import Decimal
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.finance.statement import BEFORE_DEPARTURE, Statements
+from app.application.finance.statement import BEFORE_DEPARTURE, FULL_VAN, Statements
 from app.application.identity.naming import display_name
 from app.application.notifications.service import NotificationService, trip_label
 from app.application.operations.guards import assert_assigned_to_trip
@@ -105,6 +105,13 @@ class Disputes:
         account = await self._locked_statement(line.remittance_id)
         if trip.status == TripStatus.CANCELLED.value:
             raise ConflictError("This trip was voided: it owes nothing.")
+        if account.fee_basis == FULL_VAN and line.request_id is None:
+            # 1 Dec 2026: a route trip's 15 % is fixed on a full van at the
+            # full-route fare, so no passenger line changes what is owed.
+            raise ConflictError(
+                "This trip's 15 % is fixed on a full van at the full-route fare, so no "
+                "passenger line changes it. Only a driving flag can be disputed on a route trip."
+            )
         if account.settled_at is not None and line.created_at <= account.settled_at:
             raise ConflictError(
                 f"The payment covering this line was recorded at {account.settled_at:%H:%M}. "

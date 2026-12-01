@@ -73,6 +73,9 @@ count() { python3 -c "import json;print(len(json.load(open('/tmp/dp.json'))))"; 
 
 OT=$(login manager); CT=$(login cashier); DT=$(login dispatcher); D2T=$(login dispatcher2)
 PT=$(login passenger)
+# These checks are the per-fare rule (fee_basis 'fares'), which statements
+# opened before 1 Dec 2026 keep; the full-van rule is test_full_van_fee.sh.
+code PUT /config/policies/fee_basis '{"policy_value":"fares"}' "$OT" >/dev/null
 [ -n "$OT" ] && [ -n "$CT" ] && [ -n "$DT" ] && [ -n "$D2T" ] && [ -n "$PT" ] \
   && ok "manager, cashier, dispatchers and passenger signed in" || { bad "login"; exit 1; }
 

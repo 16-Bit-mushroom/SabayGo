@@ -264,6 +264,14 @@ class _StatementPanel extends StatelessWidget {
             if (!embedded) const SizedBox(height: AppSpacing.xl),
             Text('Fare lines by trip, drop-off and group', style: text.titleSmall),
             const SizedBox(height: AppSpacing.sm),
+            if (s.fullVan)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Text(
+                    'A2Z\'s 15 % here is per trip, on a full van: the seats times the full-route fare, '
+                    'whoever boards. These lines are the income; they do not change it.',
+                    style: text.bodySmall?.copyWith(color: AppColors.textMuted)),
+              ),
             _LineRow.head(context, s.ratePct),
             for (final entry in byTrip.entries) ...[
               Padding(
@@ -272,8 +280,11 @@ class _StatementPanel extends StatelessWidget {
                     style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
               ),
               for (final l in entry.value)
-                _LineRow(line: l, disputed: disputedLines.contains(l.lineId), canDispute: records,
-                    onChanged: onChanged),
+                _LineRow(line: l, disputed: disputedLines.contains(l.lineId),
+                    // A route trip's line on a full-van statement records
+                    // income only: no share, nothing to dispute (1 Dec).
+                    incomeOnly: s.fullVan && l.share == 0,
+                    canDispute: records && !(s.fullVan && l.share == 0), onChanged: onChanged),
             ],
             const SizedBox(height: AppSpacing.md),
           ],
@@ -477,9 +488,12 @@ class _StatementPanel extends StatelessWidget {
 }
 
 class _LineRow extends StatelessWidget {
-  const _LineRow({required this.line, required this.disputed, required this.canDispute, required this.onChanged});
+  const _LineRow(
+      {required this.line, required this.disputed, required this.canDispute, required this.onChanged,
+      this.incomeOnly = false});
   final StatementLine line;
   final bool disputed;
+  final bool incomeOnly;
   final bool canDispute;
   final VoidCallback onChanged;
 
@@ -528,7 +542,7 @@ class _LineRow extends StatelessWidget {
         ),
         SizedBox(width: _amountWidth, child: Text(peso.format(l.gross), textAlign: TextAlign.right,
             style: text.bodyMedium?.copyWith(fontFeatures: _tabular))),
-        SizedBox(width: _amountWidth, child: Text(peso.format(l.share), textAlign: TextAlign.right,
+        SizedBox(width: _amountWidth, child: Text(incomeOnly ? '—' : peso.format(l.share), textAlign: TextAlign.right,
             style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: _tabular))),
         SizedBox(
           width: _actionWidth,

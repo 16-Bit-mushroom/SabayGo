@@ -274,8 +274,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildSettingsGroup([
                 _switch('Allow notifications', null, _viewModel.pushEnabled,
                     (v) => _viewModel.toggleAllNotifications(v)),
-                _switch('Departures to my saved destinations', 'A message when a van runs to a destination you saved.',
-                    _viewModel.tailoredSchedules, (v) => _viewModel.toggleSpecificNotification('tailored', v)),
                 _switch('Changes to my trips', null, _viewModel.tripUpdates,
                     (v) => _viewModel.toggleSpecificNotification('updates', v)),
               ]),

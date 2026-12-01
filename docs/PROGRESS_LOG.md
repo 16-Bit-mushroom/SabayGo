@@ -3071,3 +3071,96 @@ Inactive** (it was Working / Suspended / No longer working) under a
 column called Status: nothing checks attendance, so the console no longer
 claims anyone is at work. Stored values unchanged. Console `flutter
 analyze` adds nothing; its test passes.
+
+### The 15 % on a full van; road pickups alerted; who sees the vans (1 Dec)
+
+The owner's decisions of 1 Dec, after confirming the rule with worked
+examples.
+- **The 15 % is the dispatching fee of a full van.** A route trip owes
+  rate × seat capacity (14) × the full-route fare (first stop to last,
+  through `FareRepository`) as soon as it has a van, whoever boards:
+  Ecoland–Cotabato at its ₱363 fare is ₱762.30, the most the operator pays for the
+  trip. A rental keeps 15 % of its fee; the ₱75 DCOTT ticket and the ₱50
+  parking stay separate. Passengers are income only: a route trip's fare
+  lines carry no share, so a seat added after the payment reopens
+  nothing, and its fare lines cannot be disputed (driving flags still
+  can). The rule is a setting, `fee_basis` (`full_van` | `fares`, checked
+  in `domain/policies.py`), kept on each statement when it opens, as the
+  rate is; migration **042** adds it and marks every statement of an
+  earlier day, or already paid into, `fares`, so nothing settled is
+  recomputed. Rules: `application/finance/statement.py` (`trip_share`,
+  `full_route_fare`). The share endpoint and the trip board carry the
+  trip's `full_van_share`; the console's Record payment shows "A2Z's 15 %
+  of a full van: 14 seats × ₱500", the trip sheet uses it, and the Money
+  page marks route lines "—" with a note.
+- **Road pickups are alerted, never priced.** The full van is paid for, so
+  the driver may fill seats on the road. Each boarding the door camera
+  sees after departure tells the Terminal Manager alone when, where and
+  how many are aboard ("Picked up on the road", notification type
+  `road_pickup`, migration **043**; `application/edge/capacity.py`).
+- **Who sees the vans.** Only the Terminal Manager (and admin) sees every
+  van: `/tracking/fleet` and the console's Overview are manager-only, the
+  Cashier's Van Status Board has no position, and the Dispatcher and
+  Cashier get 403 on a van's position. Every signed-in passenger sees the
+  vans on the road: `GET /tracking/road` (`application/tracking/road.py`)
+  lists each departed route trip with its position, next stop and seats
+  left, from a live door camera only, else unknown; its trail stays with
+  the seat holders (`ensure_can_see_van(trail=True)`). The passenger app
+  has a **Vans on the road** card on Home, opening a map with a pill per
+  van (seats left, Full, or ?) and a list, refreshed every 15 s, with
+  OpenStreetMap's attribution.
+The old scripts that check the per-fare rule pin `fee_basis` to `fares`
+(`test_terminal_fees`, `test_disputes`, `test_trip_lifecycle`,
+`test_retention`, `test_trip_ticket.py`), as the demo seed's statements
+do; `test_full_van_fee.sh` (new, in the suite) covers the new rule;
+`test_door_check` checks the road alerts; `test_van_location_access` and
+`test_van_board` the new access. CLAUDE.md's rules and invariants and
+`docs/MANUSCRIPT_CORRECTIONS.md` §25 record the change.
+Proof: full suite **1341 passed, 0 failed, 0 gaps** on the scratch
+database (`docs/test-reports/journeys_20261201_200345.txt`), with
+`test_full_van_fee` 34/0 among them; passenger app `flutter test` 177
+pass (8 new: the road map at 320 dp and 200 % text, its seats wording,
+the Home card); console analyze adds nothing and its test passes.
+
+### What the system no longer uses, removed (1 Dec)
+
+The owner reviewed a list of old concepts and chose to remove them all.
+Migration **044_drop_old_concepts** (with its down script) drops the
+tables `cash_remittances` (the pre-rev-603 cash handover), `van_photos`
+(photos are columns on `vans`) and `yolov8_audit_logs` (the retired
+rev 468 audit), so the schema has 39 tables; the list values
+`driver_issued`, booking `pending` (a booking's default is now
+`confirmed`), seat `blocked`, `conductor_driver` and the notification
+types `variance_alert`, `unremitted_fare`, `tailored_schedule`,
+`terminal_policy`, `home_pickup_photo`; the settings nothing read
+(`licence_expiry_warning_days`, `tracking_ping_interval_seconds`,
+`walkin_info_required`); and the push leftovers (`users.fcm_token`,
+`notifications.fcm_message_id` and `delivery_status`,
+`passenger_settings.tailored_schedules`). The notification types are
+taken out of whatever list the column holds, as 043 adds to it, because
+the live dev database carries `reservation_released` from another
+branch. **Kept**, though it looked unused at first: `trip_legs`, which
+trip creation reads to build each trip's seat slots. Code: the dropped
+models and enum values, the passenger app's dead notification types and
+their button, its "Departures to my saved destinations" switch, the
+console's old count-check styling and the three settings' labels (and a
+label for `fee_basis`; the 15 % setting now describes the full van). The
+demo seed lost its cash and audit rows; `db/day1/day1_a2z.sql` was
+trimmed to the new schema by a parser of its rows (blocks of dropped
+tables, dropped columns, removed settings). Deleted: `_archive_dispatcher/`
+(an early Dispatcher app, never built) and `test_operations.sh`,
+`test_core_loop.sh`, `test_tier2.sh` (outside the suite; the first tested
+the retired scan flow and failed). `docs/MANUSCRIPT_CORRECTIONS.md` §5
+and §26 carry the paper's side.
+Proof: 044 up, and the seeds and the trimmed Day 1 file load on it (the
+demo seed's unpaid reservation U005 was still `pending`: now `confirmed`
+and unpaid, as every unpaid reservation is). Full suite 1324 passed, 1
+failed (`docs/test-reports/journeys_20261201_220001.txt`): the failure is
+the trip-ticket replay run after 22:20, whose sixth trip (two hours
+ahead) fell on 2 Dec and opened a new statement with that day's ₱50
+parking -- the script's stated limit ("runs at any hour before 22:40");
+it then stopped, so it passed 59 of its 76 checks. Every other script
+passed exactly the checks it passed at 20:03. To confirm, rerun
+`test_trip_ticket.py` before 22:40. Passenger app `flutter test` 177
+pass; console analyze adds nothing, its test passes. Applied to the live
+database, which now has 39 tables.

@@ -198,6 +198,21 @@ else
   ./tests/integration/test_terminal_fees.sh 2>&1 | tee >(strip_ansi >> "$REPORT")
 fi
 
+# 1 Dec: the 15 % on a full van (042): 14 seats at the full-route fare,
+# owed with nobody aboard, unchanged by passengers; the setting it reads.
+{
+  echo
+  echo "==================================================================="
+  echo "  THE 15 % ON A FULL VAN (1 Dec)"
+  echo "==================================================================="
+} | tee -a "$REPORT"
+( cd .. && ./db/reset-dev.sh --soon >/dev/null 2>&1 )
+if [ "$QUIET" = "1" ]; then
+  ./tests/integration/test_full_van_fee.sh 2>&1 | strip_ansi >> "$REPORT"
+else
+  ./tests/integration/test_full_van_fee.sh 2>&1 | tee >(strip_ansi >> "$REPORT")
+fi
+
 # 10 Nov: the Money chart's history (GET /statements/history): its
 # shape, today's figures against today's statements, and a true zero.
 {

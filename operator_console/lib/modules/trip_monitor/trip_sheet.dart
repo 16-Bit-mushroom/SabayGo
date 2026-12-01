@@ -220,8 +220,10 @@ class _TripSheetState extends State<TripSheet> {
   }
 }
 
-/// A trip's money, from its van's statement: its fares, A2Z's 15 % of its
-/// lines, its DCOTT ticket and the day's parking on the van's first trip.
+/// A trip's money, from its van's statement: its fares, A2Z's 15 % (on a
+/// full-van statement the trip's own, fixed on 14 seats at the full-route
+/// fare; before, the sum of its lines'), its DCOTT ticket and the day's
+/// parking on the van's first trip.
 class TripMoney {
   const TripMoney({
     required this.fares,
@@ -277,7 +279,7 @@ class _Money {
     if (s == null) return null;
     return TripMoney(
       fares: _fares[t.tripId] ?? 0,
-      share: _share[t.tripId] ?? 0,
+      share: t.fullVanShare ?? (_share[t.tripId] ?? 0),
       dcott: s.dcottTicketFee,
       parking: _first[t.vanId]?.tripId == t.tripId ? s.parkingFee : 0,
       vanBalance: s.amountDue,

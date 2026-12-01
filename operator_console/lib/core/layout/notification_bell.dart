@@ -158,21 +158,13 @@ class _NotificationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = n.isSosAlert
-        ? AppColors.danger
-        : n.isVarianceAlert
-            ? AppColors.warning
-            : AppColors.primary;
+    final accent = n.isSosAlert ? AppColors.danger : AppColors.primary;
     return ListTile(
       onTap: onTap,
       dense: true,
       tileColor: n.isRead ? null : accent.withValues(alpha: 0.06),
       leading: Icon(
-        n.isSosAlert
-            ? Icons.emergency_share
-            : n.isVarianceAlert
-                ? Icons.people_alt_outlined
-                : Icons.info_outline,
+        n.isSosAlert ? Icons.emergency_share : Icons.info_outline,
         color: n.isRead ? AppColors.textMuted : accent,
         size: 20,
       ),

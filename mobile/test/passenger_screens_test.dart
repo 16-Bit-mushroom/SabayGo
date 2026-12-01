@@ -13,6 +13,7 @@ import 'package:mobile_v2_uv_express/viewmodels/auth_provider.dart';
 import 'package:mobile_v2_uv_express/views/home_search/home_screen.dart';
 import 'package:mobile_v2_uv_express/views/reservations/reservation_screen.dart';
 import 'package:mobile_v2_uv_express/views/reservations/reservations_screen.dart';
+import 'package:mobile_v2_uv_express/views/tracking/road_map_screen.dart';
 import 'package:provider/provider.dart';
 
 import 'support/harness.dart';
@@ -249,5 +250,40 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp(r'^Day: ')));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
+  });
+
+  // ── Vans on the road (1 Dec) ───────────────────────────────────────────
+  Map<String, Object?> roadVan(String id, String plate, int? left, {bool stale = false}) => {
+        'trip_id': id, 'route_id': 'R1', 'route_name': 'Davao (Ecoland) – Cotabato City',
+        'trip_label': null, 'plate_number': plate,
+        'departure_datetime': dep.toIso8601String(),
+        'latitude': 7.0, 'longitude': 125.5,
+        'recorded_at': DateTime.now().subtract(Duration(minutes: stale ? 6 : 0)).toIso8601String(),
+        'is_stale': stale, 'nearest_stop_name': 'Digos', 'next_stop_name': 'Kidapawan',
+        'next_stop_minutes': 40, 'seat_capacity': 14, 'seats_left': left,
+      };
+  final roadVans = [roadVan('T1', 'ABC-1234', 3), roadVan('T2', 'LCT-9042', 0), roadVan('T3', 'TST-1023', null, stale: true)];
+
+  screenCase('vans on the road · three vans', () =>
+      wrap(server((p) => p == '/tracking/road' ? roadVans : null), const RoadMapScreen(tiles: false)));
+  screenCase('vans on the road · none', () =>
+      wrap(server((p) => p == '/tracking/road' ? <Object>[] : null), const RoadMapScreen(tiles: false)));
+
+  testWidgets('vans on the road · seats left, full, and unknown -- never a guess', (tester) async {
+    await pumpScreen(tester, wrap(server((p) => p == '/tracking/road' ? roadVans : null), const RoadMapScreen(tiles: false)));
+    await settle(tester);
+    expect(find.text('3 seats left'), findsOneWidget);
+    expect(find.text('Full'), findsWidgets);
+    expect(find.text('Seats unknown'), findsOneWidget);
+    expect(find.text('?'), findsOneWidget);
+    expect(find.textContaining('pay the driver in cash'), findsOneWidget);
+    expect(find.textContaining('Last seen'), findsOneWidget);
+    expect(find.text('OpenStreetMap contributors'), findsNothing);  // folded behind the attribution button
+  });
+
+  testWidgets('home · the vans on the road are one tap away', (tester) async {
+    await pumpScreen(tester, wrap(server(terminals), const Scaffold(body: HomeScreen())));
+    await settle(tester);
+    expect(find.text('Vans on the road'), findsOneWidget);
   });
 }

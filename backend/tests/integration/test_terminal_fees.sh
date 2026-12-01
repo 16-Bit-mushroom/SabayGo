@@ -98,6 +98,9 @@ curl -sf http://127.0.0.1:8000/health >/dev/null || { echo "API not running"; ex
 # ═══════════════════════════════════════════════ 0. setup
 hdr "0. Accounts, fares, and the sample trip"
 OT=$(login manager@sabaygo.dev); CT=$(login cashier@sabaygo.dev)
+# These checks are the per-fare rule (fee_basis 'fares'), which statements
+# opened before 1 Dec 2026 keep; the full-van rule is test_full_van_fee.sh.
+code PUT /config/policies/fee_basis '{"policy_value":"fares"}' "$OT" >/dev/null
 [ -n "$OT" ] && [ -n "$CT" ] && ok "manager@ and cashier@ signed in" || { bad "login failed"; exit 1; }
 code POST /auth/register "{\"email\":\"fees${STAMP}@sabaygo.dev\",
   \"phone_number\":\"0918${STAMP: -7}\",\"password\":\"sabaygo123\",

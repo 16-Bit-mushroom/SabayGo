@@ -18,6 +18,7 @@ import 'widgets/time_block_filter.dart';
 import 'widgets/trip_card.dart';
 import 'widgets/trip_details_sheet.dart';
 import '../home_pickup/home_pickup_screen.dart';
+import '../tracking/road_map_screen.dart';
 
 const double kWideLayoutBreakpoint = 700;
 
@@ -254,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
         slivers: [
           if (_tip() case final tip?) SliverToBoxAdapter(child: tip),
           SliverToBoxAdapter(child: JourneyPickerCard(vm: _vm)),
+          const SliverToBoxAdapter(child: _RoadCard()),
           ..._resultSlivers(),
         ],
       );
@@ -264,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
           SizedBox(
             width: 340,
             child: SingleChildScrollView(
-              child: Column(children: [?_tip(), JourneyPickerCard(vm: _vm)]),
+              child: Column(children: [?_tip(), JourneyPickerCard(vm: _vm), const _RoadCard()]),
             ),
           ),
           const VerticalDivider(width: 1),
@@ -355,6 +357,35 @@ class _LoadingList extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Waiting by the road: the vans that have left, and their seats (1 Dec).
+class _RoadCard extends StatelessWidget {
+  const _RoadCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, AppSpacing.md, AppSpacing.gutter, 0),
+      child: AppCard(
+        semanticLabel: 'Vans on the road. See the vans that have left and their free seats',
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RoadMapScreen())),
+        child: Row(children: [
+          const Icon(Icons.airport_shuttle_outlined, color: AppColors.primary),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Vans on the road', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              Text('Waiting by the road? See the vans that have left and their free seats.',
+                  style: text.bodySmall),
+            ]),
+          ),
+          const Icon(Icons.chevron_right, color: AppColors.textMuted),
+        ]),
       ),
     );
   }

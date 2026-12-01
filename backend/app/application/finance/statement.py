@@ -1,21 +1,30 @@
 """The terminal fees: fare lines, the van's daily statement, the payment
 before Start, and the operator's share.
 
-Rev 721, change brief 2.1-2.2 and item 13. The operator remits 15 % of
-the fares on the passenger list of each trip that boards at the
-terminal, Equation (2):
+Rev 721, change brief 2.1-2.2 and item 13, and the owner's decision of
+1 Dec 2026: A2Z's 15 % is the dispatching fee of a FULL van, paid at the
+terminal before Start whether or not the van is full:
 
-    remittance owed = rate x (B + W)
+    15 % of a route trip = rate x seat capacity x full-route fare
 
-B (booked) is the seats reserved in the app that the Dispatcher marked
-as paid, a home-pickup seat among them; W (walk-in) the cash walk-ins
-the Dispatcher listed (rev 721 item 3). Every fare is cash, handed to
-the Dispatcher at the terminal: the group says where the seat came
-from, not how it was paid. A seat counts whether or not its passenger
-comes; the camera adds nothing. A special trip's rental fee, once paid,
-is one line of its own (`request_id`, no drop-off terminal): B when the
-trip was requested in the app, W when it was entered at the counter
-(2.2, 2.5).
+the full-route fare being the fare from the route's first stop to its
+last on the trip's day (`FareRepository`). Ecoland-Cotabato at P363:
+15 % x 14 x 363 = P762.30, whoever boards and wherever they get off. It is
+also the most the operator pays for the trip: a passenger the van picks
+up on the road pays the driver and adds nothing (the camera only alerts,
+`edge/capacity.py`). A rental has no route and keeps 15 % of its agreed
+fee. A statement opened before 1 Dec, or already paid into, keeps the
+earlier rule, 15 % of each paid fare: `fee_basis` 'fares' against
+'full_van' (migration 042), so nothing settled is recomputed.
+
+The passenger list is still the income (B, W). B (booked) is the seats
+reserved in the app that the Dispatcher marked as paid, a home-pickup
+seat among them; W (walk-in) the cash walk-ins the Dispatcher listed
+(rev 721 item 3). Every fare is cash, handed to the Dispatcher at the
+terminal: the group says where the seat came from, not how it was paid.
+A special trip's rental fee, once paid, is one line of its own
+(`request_id`, no drop-off terminal): B when the trip was requested in
+the app, W when it was entered at the counter (2.2, 2.5).
 
 Beside the 15 %, A2Z's trip ticket carries two fixed fees, settings
 dated like the rate: the DCOTT ticket (`dcott_ticket_fee`, P75) for each
@@ -23,7 +32,7 @@ trip, and parking (`parking_fee`, P50) once per van per service day,
 even with no trip. The three are the terminal fees; the rest of the cash
 on the list is the operator's share:
 
-    terminal fees owed    = rate x (B + W) + dcott x trips + parking
+    terminal fees owed    = the trips' 15 % + dcott x trips + parking
     operator's share owed = (B + W) - terminal fees owed, never below 0
 
 The Dispatcher hands the terminal fees to the Cashier before Start and
@@ -41,7 +50,11 @@ the day, or by the Cashier's parking-only charge for a van with no trip
 statement opens and kept on it, as the rate is.
 
 Fare lines follow the passenger list (`sync`). A line groups a trip's
-seats to one drop-off terminal, at one fare, in one income group. Before
+seats to one drop-off terminal, at one fare, in one income group. On a
+'full_van' statement a route trip's line records income only (share
+0.00): a seat changes no fee, so a seat added after the payment is a
+top-up in the record but sets nothing back to 'unpaid', and it cannot be
+disputed (`disputes.py`); only a rental's line carries a share. Before
 the list locks they are kept equal to the list, so a cancellation takes
 its share away and an operator can dispute a line before paying. The
 list locks at the Cashier's payment or the departure, whichever comes
@@ -125,6 +138,7 @@ from app.infrastructure.models import (
     User,
     Van,
 )
+from app.infrastructure.repositories.fare_repository import FareRepository
 from app.infrastructure.repositories.policy_repository import PolicyRepository
 
 CENT = Decimal("0.01")
@@ -144,9 +158,11 @@ PAID_SEAT = (
 )
 # The Dispatcher's own entries: a walk-in, in group W. Every other paid
 # seat was reserved in the app, in group B.
-WALK_IN_TYPES = (BookingType.WALK_IN.value, BookingType.DRIVER_ISSUED.value)
+WALK_IN_TYPES = (BookingType.WALK_IN.value,)
 BOOKED, WALK_IN = "booked", "walk_in"
 BEFORE_DEPARTURE = (TripStatus.SCHEDULED.value, TripStatus.BOARDING.value)
+# The rule a statement opened under (migration 042).
+FARES, FULL_VAN = "fares", "full_van"
 
 
 def _now() -> datetime:
@@ -173,6 +189,7 @@ class LineKey:
 class Statements:
     def __init__(self, session: AsyncSession):
         self.session = session
+        self._full_fares: dict[tuple[str, date], Decimal | None] = {}
 
     # ---------------------------------------------------------- the list
     async def listed(self, trip: Trip) -> dict[LineKey, int]:
@@ -306,7 +323,7 @@ class Statements:
             if line is None:
                 self._add(trip, statement, origin, key, count, top_up=False)
             elif line.passenger_count != count:
-                self._set_count(line, count, statement.rate_pct)
+                self._set_count(line, count, statement)
         await self._drop(stale)
 
     async def _top_up(self, trip: Trip, statement: Remittance,
@@ -326,7 +343,10 @@ class Statements:
                 # the fees recorded then held no 15 % for this seat.
                 self._add(trip, statement, origin, key, extra, top_up=True)
                 added = True
-        if added and trip.payment_status == "paid":
+        # A seat that adds a share reopens the payment. On a 'full_van'
+        # statement a route trip's 15 % is fixed, so its seat does not.
+        if added and trip.payment_status == "paid" and (
+                statement.fee_basis == FARES or trip.route_id is None):
             trip.payment_status = "unpaid"
 
     def _add(self, trip: Trip, statement: Remittance, origin: str | None,
@@ -343,16 +363,47 @@ class Statements:
             fare_per_passenger=key.fare,
             passenger_count=count,
             gross_fare=gross,
-            share_amount=share_of(gross, statement.rate_pct),
+            share_amount=self._line_share(statement, key.request_id, gross),
             is_top_up=top_up,
             created_at=_now(),
         ))
 
-    @staticmethod
-    def _set_count(line: RemittanceLine, count: int, rate_pct: Decimal) -> None:
+    @classmethod
+    def _set_count(cls, line: RemittanceLine, count: int, statement: Remittance) -> None:
         line.passenger_count = count
         line.gross_fare = line.fare_per_passenger * count
-        line.share_amount = share_of(line.gross_fare, rate_pct)
+        line.share_amount = cls._line_share(statement, line.request_id, line.gross_fare)
+
+    @staticmethod
+    def _line_share(statement: Remittance, request_id: str | None, gross: Decimal) -> Decimal:
+        """A line's 15 %: on a 'full_van' statement only a rental's fee
+        line carries one; a route trip's 15 % is the trip's (`trip_share`)."""
+        if statement.fee_basis == FULL_VAN and request_id is None:
+            return ZERO
+        return share_of(gross, statement.rate_pct)
+
+    # ------------------------------------------------- the full-van 15 %
+    async def full_route_fare(self, route_id: str, on: date) -> Decimal | None:
+        """The fare from the route's first stop to its last on `on`."""
+        key = (route_id, on)
+        if key not in self._full_fares:
+            last = await self.session.scalar(
+                select(func.max(RouteStop.stop_sequence)).where(RouteStop.route_id == route_id))
+            self._full_fares[key] = (
+                await FareRepository(self.session).fare(route_id, 1, last, on) if last else None)
+        return self._full_fares[key]
+
+    async def trip_share(self, trip: Trip, statement: Remittance) -> Decimal | None:
+        """A route trip's fixed 15 % on a 'full_van' statement: rate x seat
+        capacity x full-route fare. None for a rental, or under 'fares'.
+        A route with no fare from its first stop to its last owes 0.00
+        here; the Fares step of Setup is where that is fixed."""
+        if statement.fee_basis != FULL_VAN or trip.route_id is None:
+            return None
+        fare = await self.full_route_fare(trip.route_id, trip.service_date)
+        if fare is None:
+            return ZERO
+        return share_of(Decimal(fare) * trip.seat_capacity, statement.rate_pct)
 
     async def _contested(self, lines: list[RemittanceLine]) -> set[str]:
         """The lines a dispute names, whatever became of it: its record
@@ -380,8 +431,8 @@ class Statements:
     async def statement_for(self, van_id: str, service_date: date) -> Remittance:
         """The van's statement for the day, created on first use, locked.
 
-        Opening it charges the day's parking, and keeps the rate and the
-        DCOTT ticket in force for the rest of the day."""
+        Opening it charges the day's parking, and keeps the rate, the
+        DCOTT ticket and the fee basis in force for the rest of the day."""
         found = await self._locked_statement(van_id, service_date)
         if found is not None:
             return found
@@ -390,12 +441,14 @@ class Statements:
         rate = await policies.get_decimal("remittance_rate_pct")
         dcott = await policies.get_decimal("dcott_ticket_fee")
         parking = await policies.get_decimal("parking_fee")
+        basis = await policies.get_str("fee_basis")
         now = _now()
         try:
             async with self.session.begin_nested():
                 self.session.add(Remittance(
                     remittance_id=str(uuid.uuid4()), operator_id=van.operator_id,
                     van_id=van_id, service_date=service_date, rate_pct=rate,
+                    fee_basis=basis if basis in (FARES, FULL_VAN) else FULL_VAN,
                     dcott_ticket_fee=dcott, parking_fee=parking,
                     terminal_fees_owed=parking, created_at=now, updated_at=now,
                 ))
@@ -424,15 +477,15 @@ class Statements:
         )).all()
         booked = walk_in = owed = held = ZERO
         counted = 0
-        for review, trips in (await self.session.execute(
-            select(Trip.start_review_status, func.count())
-            .where(*_trips_of(statement), Trip.status != TripStatus.CANCELLED.value)
-            .group_by(Trip.start_review_status)
-        )).all():
-            if review == StartReview.PENDING.value:
-                held += statement.dcott_ticket_fee * trips
+        for trip in (await self.session.execute(
+            select(Trip).where(*_trips_of(statement), Trip.status != TripStatus.CANCELLED.value)
+        )).scalars():
+            fixed = await self.trip_share(trip, statement) or ZERO
+            if trip.start_review_status == StartReview.PENDING.value:
+                held += statement.dcott_ticket_fee + fixed
             else:
-                counted += trips
+                counted += 1
+                owed += fixed
         for group, gross, share, review, outcome, adjusted in rows:
             if outcome == "upheld":
                 continue

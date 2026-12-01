@@ -12,7 +12,6 @@ class ProfileViewModel extends ChangeNotifier {
   PassengerModel? currentUser;
   bool pushEnabled = true;
   bool tripUpdates = true;
-  bool tailoredSchedules = true;
   List<SavedDestinationModel> savedDestinations = [];
 
   bool isLoading = false;
@@ -32,7 +31,6 @@ class ProfileViewModel extends ChangeNotifier {
       final settings = results[1] as NotificationSettings;
       pushEnabled = settings.pushEnabled;
       tripUpdates = settings.tripUpdates;
-      tailoredSchedules = settings.tailoredSchedules;
       savedDestinations = results[2] as List<SavedDestinationModel>;
     } on ApiException catch (e) {
       error = e.message;
@@ -84,45 +82,33 @@ class ProfileViewModel extends ChangeNotifier {
   }
 
   Future<void> toggleAllNotifications(bool value) async {
-    final prior = (pushEnabled, tripUpdates, tailoredSchedules);
+    final prior = (pushEnabled, tripUpdates);
     pushEnabled = value;
     tripUpdates = value;
-    tailoredSchedules = value;
     notifyListeners();
     try {
-      await _repo.updateSettings(
-        pushEnabled: value,
-        tripUpdates: value,
-        tailoredSchedules: value,
-      );
+      await _repo.updateSettings(pushEnabled: value, tripUpdates: value);
     } on ApiException {
       pushEnabled = prior.$1;
       tripUpdates = prior.$2;
-      tailoredSchedules = prior.$3;
       notifyListeners();
     }
   }
 
   Future<void> toggleSpecificNotification(String type, bool value) async {
-    final prior = (pushEnabled, tripUpdates, tailoredSchedules);
+    final prior = (pushEnabled, tripUpdates);
     if (type == 'updates') tripUpdates = value;
-    if (type == 'tailored') tailoredSchedules = value;
-    if (!tripUpdates && !tailoredSchedules) {
+    if (!tripUpdates) {
       pushEnabled = false;
     } else if (value) {
       pushEnabled = true;
     }
     notifyListeners();
     try {
-      await _repo.updateSettings(
-        pushEnabled: pushEnabled,
-        tripUpdates: tripUpdates,
-        tailoredSchedules: tailoredSchedules,
-      );
+      await _repo.updateSettings(pushEnabled: pushEnabled, tripUpdates: tripUpdates);
     } on ApiException {
       pushEnabled = prior.$1;
       tripUpdates = prior.$2;
-      tailoredSchedules = prior.$3;
       notifyListeners();
     }
   }

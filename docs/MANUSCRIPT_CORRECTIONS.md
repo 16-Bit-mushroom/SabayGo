@@ -22,6 +22,9 @@ screenshots after the 20 Nov redesign.
 Sections 22-24 added 30 November 2026: the detector named exactly
 (YOLOv8n, pretrained on COCO, persons only), the terminal fees after an
 override and on a voided trip, and a camera phone checked out for a trip.
+Section 25 added 1 December 2026: the 15 % on a full van, the camera as
+the check on road pickups, and who sees the vans. Section 26 the same day:
+what the schema no longer has (migration 044).
 
 ---
 
@@ -92,14 +95,15 @@ Tokens, stored on the device in `flutter_secure_storage`."
 **Now:** "…Firebase for background push notifications (FCM) and real-time
 two-way message delivery…"
 
-**Replace with:** "…an in-app notification store that clients poll, with
-the schema prepared for later Firebase Cloud Messaging delivery…"
+**Replace with:** "…an in-app notification store that the apps poll…"
+*(Updated 1 Dec 2026: the clause "with the schema prepared for later
+Firebase Cloud Messaging delivery" is dropped. Migration 044 removed the
+unused push columns; push is not part of the study. See §26.)*
 
 **Why:** notifications and messages are rows in MySQL that clients poll
 (30 s in the conductor bell and the console sidebar, 10 s on the SOS
-console). FCM is **schema-ready, not delivered**: `delivery_status` stays
-`'queued'` and `fcm_message_id` stays `NULL`. Claiming background push
-claims a delivery path that does not run. Two-way messaging itself *is*
+console). There is no push delivery, and since 044 no push columns either.
+Claiming background push claims a delivery path that does not run. Two-way messaging itself *is*
 built (migration 014) — it is the *push transport* that is not.
 
 ## 6. Twilio as the mechanism → an SMS gateway  (§2.3.5 line 534, Scope line 76)
@@ -758,3 +762,105 @@ a Dispatcher and van, and receive it back" with:
 > with that trip's van and Dispatcher. The office's phone list shows
 > which trip each phone is counting for, and warns when the trip's
 > Dispatcher is no longer the one holding the phone.
+
+---
+
+## 25. The 15 % on a full van; road pickups alerted; who sees the vans  (brief rev 721 item 13 and Equation (2); §2.3.2.1; Scope and Limitation; Data Privacy; the role table)
+
+The owner's decisions of 1 Dec 2026, built the same day (migrations 042
+and 043). They change three things the paper states.
+
+**1. The 15 % is the dispatching fee of a full van.** The paper computes
+A2Z's 15 % from the passengers on the list, `ρ × (B + W)`. A2Z charges it
+on a full van instead, paid at the terminal before Start whether or not
+the van is full. For a route trip:
+
+    15 % = rate × seat capacity × full-route fare
+
+The full-route fare is the fare from the route's first stop to its last.
+On Ecoland–Cotabato, whose fare is ₱363, that is 0.15 × 14 × ₱363 = ₱762.30 every trip,
+whoever boards and wherever they get off. It is also the most the
+operator pays for the trip. A rental keeps 15 % of its agreed fee. The
+₱75 DCOTT ticket and the day's ₱50 parking stay separate fees. Passengers
+still pay by destination, and their fares are the operator's income, B
+and W. Disputes on a route trip are about driving flags only, since no
+passenger line changes the fee.
+
+Replace Equation (2) and its sentence with:
+
+> A2Z's 15 % is the dispatching fee of a full van: for a route trip it is
+> 15 % of the seat capacity (14) times the full-route fare, the fare from
+> the route's first terminal to its last, and it is paid at the terminal
+> before the trip starts whether or not the van is full. It does not
+> change with the passengers aboard and is the most the operator pays for
+> the trip. The ₱75 DCOTT ticket and the ₱50 daily parking are charged
+> beside it. The operator's share is the cash collected less these
+> terminal fees.
+
+and in the data dictionary, Remittances: add `FeeBasis` ENUM('Fares',
+'Full_Van'), the rule the statement opened under (statements before
+1 Dec 2026 are 'Fares'). Remittance_Lines: on a 'Full_Van' statement a
+route trip's line records income only (`ShareAmount` 0.00).
+
+**2. The camera is the check on road pickups.** Because the full van is
+paid for, the driver may fill empty seats after leaving the terminal,
+and those fares are his. The paper (and the study's earlier limitation)
+says a roadside pickup is neither flagged nor priced. It is now alerted:
+each boarding the door camera sees after departure tells the Terminal
+Manager when, where on the route, and how many are aboard. It is never
+priced. Replace the roadside-pickup limitation with:
+
+> Once a van has paid its terminal fees and left, it may stop for
+> passengers on the road, who pay the driver directly; their fares are
+> not recorded, since the dispatching fee was already paid for a full
+> van. The door camera reports each such boarding to the Terminal
+> Manager, with its place on the route and the number aboard, so that a
+> van carrying more than its 14 seats, or one whose driver misreports
+> its pickups, is visible. The camera's count sets no fare.
+
+**3. Who sees the vans.** Section 18's privacy wording changes:
+
+> A van's position is personal data about its operator, who drives it
+> (RA 10173). Only the Terminal Manager sees every van, live and
+> afterwards; the Cashier and the Dispatcher do not. A signed-in
+> passenger sees the vans on the road, each with its position and the
+> seats it has left according to its door camera (shown as unknown when
+> the camera is not reporting), so that a person waiting by the road can
+> flag one down. A passenger holding a seat also sees the trail of their
+> own trip while it runs.
+
+**Role table:** the Cashier no longer has the live map (Overview), and
+the Van Status Board shows the Cashier each van's state and balance but
+not its position.
+
+---
+
+## 26. What the schema no longer has  (the data dictionary, Tables 25–44; §2.3.5; §9)
+
+Migration 044 (1 Dec 2026, the owner's review) removed what the system no
+longer used. Every item was unused by the code and empty in the live
+data. If the paper's data dictionary or figures still show them, take
+them out:
+
+- **Tables.** `Yolov8_audit_logs` (the rev 468 camera audit; Table 19 in
+  the export, line 479, and the ERD), `Cash_Remittances` (the crew's
+  per-trip cash handover, replaced by the van's daily statement,
+  `Remittances`), and `Van_Photos` (a van's four photographs are columns
+  on `Vans`). The schema now has **39 tables**, counting
+  `schema_migrations`.
+- **Columns.** `Users.FcmToken`; `Notifications.FcmMessageId` and
+  `DeliveryStatus`; `PassengerSettings.TailoredSchedules` (the passenger's
+  "Departures to my saved destinations" switch, which no notice ever
+  used).
+- **Values.** The booking type `Driver_Issued` and the booking status
+  `Pending` (a booking starts `Confirmed`); the seat status `Blocked`; the
+  conversation kind `Conductor_Driver`; the notification types
+  `Variance_Alert`, `Unremitted_Fare`, `Tailored_Schedule`,
+  `Terminal_Policy` and `Home_Pickup_Photo`.
+- **Settings.** `LicenceExpiryWarningDays`, `TrackingPingIntervalSeconds`
+  (the phone reports its position every second) and `WalkinInfoRequired`.
+
+Section 9's discussion of `yolov8_audit_logs.variance` describes the
+retired rev 468 audit. Where the paper still needs a signed difference,
+the rule since rev 603 is the door count against the passenger list
+before departure (§17, §25), not a stored variance.

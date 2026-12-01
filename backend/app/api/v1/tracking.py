@@ -10,17 +10,19 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.deps import CurrentUser, SessionDep, require_roles
 from app.application.tracking.access import ensure_can_see_van
+from app.application.tracking.road import vans_on_the_road
 from app.application.tracking.flags import DrivingFlags
 from app.application.tracking.nahgm import TrackingService
 from app.config import settings
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, PermissionDeniedError
 from app.domain.enums import Role
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/tracking", tags=["tracking"])
 
-CREW = require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER, Role.CASHIER, Role.ADMIN)
+# The office's live map: the Terminal Manager's alone (1 Dec 2026).
+MANAGER_MAP = require_roles(Role.TERMINAL_MANAGER, Role.ADMIN)
 
 
 class PingRequest(BaseModel):
@@ -129,11 +131,38 @@ async def track_history(
     The same rule as the position (C5): a passenger sees the trail of
     their own trip only while it runs; after arrival it is the office's.
     """
-    await ensure_can_see_van(session, user, trip_id)
+    await ensure_can_see_van(session, user, trip_id, trail=True)
     return await TrackingService(session).track_history(trip_id=trip_id, limit=limit)
 
 
-@router.get("/fleet", dependencies=[Depends(CREW)])
+@router.get("/fleet", dependencies=[Depends(MANAGER_MAP)])
 async def active_fleet(session: SessionDep) -> list[dict]:
     """Every van currently reporting -- the console's fleet map."""
     return await TrackingService(session).active_fleet()
+
+class RoadVanOut(BaseModel):
+    trip_id: str
+    route_id: str
+    route_name: str
+    trip_label: str | None
+    plate_number: str | None
+    departure_datetime: dt.datetime
+    latitude: float
+    longitude: float
+    recorded_at: dt.datetime
+    is_stale: bool
+    nearest_stop_name: str | None
+    next_stop_name: str | None
+    next_stop_minutes: int | None
+    seat_capacity: int
+    seats_left: int | None
+
+
+@router.get("/road", response_model=list[RoadVanOut])
+async def road(session: SessionDep, user: CurrentUser, route_id: str | None = None) -> list[RoadVanOut]:
+    """Every van that has left the terminal, with its seats left: for a
+    passenger waiting by the road, and the Terminal Manager (1 Dec 2026,
+    `application/tracking/road.py`)."""
+    if user.role not in (Role.PASSENGER.value, Role.TERMINAL_MANAGER.value, Role.ADMIN.value):
+        raise PermissionDeniedError("The vans on the road are shown to passengers and the Terminal Manager.")
+    return [RoadVanOut(**v.__dict__) for v in await vans_on_the_road(session, route_id)]

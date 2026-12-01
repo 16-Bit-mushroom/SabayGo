@@ -96,9 +96,11 @@ and the app: overbooking is the same seat reserved twice (never "double
 booking"); the reservation lock is why it cannot happen (never "seat
 lock"); the model draws bounding boxes (never "hitbox").
 
-**Capacity is 14 per trip.** Passengers board **only at the starting
+**Capacity is 14 per trip.** Bookings board **only at the starting
 terminal**, so every booking on a trip consumes leg 1 and the per-leg
-rows in `seat_inventory` already count per trip. Do not read the old
+rows in `seat_inventory` already count per trip. Since 1 Dec a van that
+has left may also stop on the road for people waving it down: they pay
+the driver, are never booked, and the camera alerts each one (below). Do not read the old
 claim that one space carries two paying passengers on one trip: it was
 true only while boarding at a middle stop was allowed, and it has not
 been since rev 603.
@@ -201,6 +203,25 @@ blocked until the 15 %, the ticket and the parking are recorded; the
 operator's share is recorded beside them and blocks nothing
 (`application/finance/statement.py`).
 
+**The 15 % is on a full van (the owner, 1 Dec).** A route trip's 15 % is
+rate × seat capacity (14) × the **full-route fare** (first stop to last,
+through `FareRepository`), owed once the trip has a van, whoever boards:
+Ecoland–Cotabato at its ₱363 fare is ₱762.30. It is also the most the operator
+pays. Passengers are income only (their fare lines carry no share), so a
+seat added after the payment reopens nothing and a route trip's fare
+line cannot be disputed (driving flags still can). A rental keeps 15 %
+of its fee. The rule is the `fee_basis` setting (`full_van` or `fares`),
+kept on each statement when it opens; statements before 1 Dec are
+`fares` (migration 042). The old scripts pin `fares`;
+`test_full_van_fee.sh` covers the new rule.
+
+**Who sees the vans (1 Dec).** Only the Terminal Manager (and admin) sees
+every van: the console's Overview map is manager-only and the Cashier's
+Van Status Board carries no position. Every signed-in passenger sees the
+vans on the road, with seats left from a live door camera or "unknown"
+(`GET /tracking/road`, `application/tracking/road.py`), and a seat
+holder still sees their own trip's van and trail (`tracking/access.py`).
+
 **Policy values are snapshotted onto each trip at generation.** Changing a
 policy must not alter terms a passenger already booked under. A trip is
 read for the values it was generated with, never the live row.
@@ -251,19 +272,23 @@ conductor appeared to be stealing.
 - Every booking has a fixed space. Terminal-based dispatch, not hail-and-ride.
 - Fares come from a pairwise terminal matrix per LTFRB approval. Not
   distance-based, not dynamic.
-- Boarding is at the **starting terminal, before departure**, and the
-  only exception is the home pickup of a disabled or elderly passenger.
+- A **booking** boards at the **starting terminal, before departure**,
+  and the only exception is the home pickup of a disabled or elderly
+  passenger. People waving a van down on the road after it has left
+  (1 Dec) are not bookings: they pay the driver.
 - **Cash only.** The system holds and moves no money. It records which
   seats the Dispatcher marked as paid, and the amounts handed to the
   Cashier and to the operator. No refunds, and no reschedule — an unpaid
   reservation is cancelled and booked again instead.
-- A **roadside pickup after the van leaves the terminal zone is neither
-  flagged nor priced**. It is a disclosed limitation of the study, not an
-  oversight: the camera's count sets no fare anywhere, so pricing one
-  here would be the fabrication the whole design refuses. *(This replaces
-  the rev 468 rule that a roadside pickup was recorded from the previous
-  terminal with a conductor-set fare, and the 13 Oct rule that priced it
-  from the nearest stop.)*
+- A **roadside pickup after the van leaves is alerted, never priced**
+  (1 Dec). The 15 % already paid a full van, so the fare is the driver's;
+  each boarding the camera sees after departure alerts the Terminal
+  Manager with its place and the count (`edge/capacity.py`, migration
+  043). The camera's count still sets no fare anywhere. *(This replaces
+  the rule until 1 Dec that a roadside pickup was neither flagged nor
+  priced, the rev 468 rule that recorded it from the previous terminal
+  with a conductor-set fare, and the 13 Oct rule that priced it from the
+  nearest stop.)*
 
 Changing any of these is a schema migration, not a config change.
 
