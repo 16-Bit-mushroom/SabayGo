@@ -245,6 +245,20 @@ is "$(aboard)" 15 "two step out, one boards: 15 again"
 caps "$OT" | grep -q "15 aboard.*at $S3" && ok "a new crossing, a new alert: placed from the GPS readings, at $S3" \
   || bad "second alert: $(caps "$OT")"
 
+# 1 Dec: the 15 % was paid for a full van, so the driver may fill seats on
+# the road; each boarding after departure is alerted, never priced.
+roads() {  # roads TOKEN: this person's road-pickup alerts about the trip, one message per line
+  code GET "/notifications?limit=100" "" "$1" >/dev/null
+  python3 -c "import json;[print(n['message']) for n in json.load(open('/tmp/dc.json'))['items'] if n['type']=='road_pickup' and '$TRIP_LABEL' in n['message']]"
+}
+ROAD=$(sql "SELECT COUNT(*) FROM passenger_events e JOIN trips t ON t.trip_id = e.trip_id WHERE e.trip_id = '$TRIP' AND e.event_type = 'board' AND e.event_at >= t.departed_at")
+is "$(roads "$OT" | wc -l)" "$ROAD" "each of the $ROAD boardings after departure alerts the Terminal Manager once"
+roads "$OT" | grep -q "between $S2 and $S3; 15 of 14 aboard" && ok "with the place and the count: between $S2 and $S3, 15 of 14" \
+  || bad "road alert: $(roads "$OT" | head -n 3)"
+roads "$OT" | grep -q "The fare is the driver's" && ok "and says the fare is the driver's: the 15 % was paid for a full van" \
+  || bad "road wording: $(roads "$OT" | head -n 1)"
+is "$(roads "$CT" | wc -l)/$(roads "$DT" | wc -l)" 0/0 "the Terminal Manager alone: not the Cashier, not the Dispatcher"
+
 # ╔═══════════════════════════════════════════════════════════════╗
 hdr "8. Nobody left aboard (4.1; T47)"
 edge POST /edge/events "$(many alight 13 40)" >/dev/null

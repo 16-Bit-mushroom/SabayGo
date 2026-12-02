@@ -121,16 +121,26 @@ class TripActions {
           operatorShareHeld: share.operatorShareHeld,
           operatorShareOver: share.operatorShareOver,
           intro: share.beforeDeparture
-              ? 'The terminal fees ${trip.dispatcherName ?? 'the Dispatcher'} hands over for $plate: A2Z\'s '
-                  '15 % of the lines below, the DCOTT ticket, and the day\'s parking if unpaid. Recording '
-                  'them locks the passenger list and opens Start.'
+              ? share.fullVanShare != null
+                  ? 'The terminal fees ${trip.dispatcherName ?? 'the Dispatcher'} hands over for $plate: A2Z\'s '
+                      '15 % of a full van, the DCOTT ticket, and the day\'s parking if unpaid. The 15 % is '
+                      'the same however many board: the passengers are the operator\'s income. Recording '
+                      'the fees locks the passenger list and opens Start.'
+                  : 'The terminal fees ${trip.dispatcherName ?? 'the Dispatcher'} hands over for $plate: A2Z\'s '
+                      '15 % of the lines below, the DCOTT ticket, and the day\'s parking if unpaid. Recording '
+                      'them locks the passenger list and opens Start.'
               : 'This trip left without its terminal fees recorded. The payment goes on $plate\'s '
                   'statement for the day.',
-          lines: [
-            for (final l in share.lines)
-              ('${l.passengerCount} × ${peso.format(l.farePerPassenger)} to ${l.destination}'
-                  '${l.isTopUp ? ' · top-up' : ''}', l.shareAmount),
-          ],
+          lines: share.fullVanShare != null
+              ? [
+                  ('A2Z\'s 15 % of a full van: ${share.seatCapacity} seats × '
+                      '${peso.format(share.fullRouteFare ?? 0)} full-route fare', share.fullVanShare!),
+                ]
+              : [
+                  for (final l in share.lines)
+                    ('${l.passengerCount} × ${peso.format(l.farePerPassenger)} to ${l.destination}'
+                        '${l.isTopUp ? ' · top-up' : ''}', l.shareAmount),
+                ],
         ));
     if (entry == null || !context.mounted) return;
     final settles = (double.tryParse(entry.amount) ?? 0) >= share.amountDue - 0.004;

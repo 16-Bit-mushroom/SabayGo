@@ -70,7 +70,6 @@ class DepartureSource(str, Enum):
 
 
 class BookingStatus(str, Enum):
-    PENDING = "pending"
     CONFIRMED = "confirmed"
     CHECKED_IN = "checked_in"
     BOARDED = "boarded"
@@ -82,14 +81,12 @@ class BookingStatus(str, Enum):
 class BookingType(str, Enum):
     APP = "app"
     WALK_IN = "walk_in"
-    DRIVER_ISSUED = "driver_issued"
 
 
 class SeatStatus(str, Enum):
     AVAILABLE = "available"
     HELD = "held"
     BOOKED = "booked"
-    BLOCKED = "blocked"
 
 
 class PaymentStatus(str, Enum):

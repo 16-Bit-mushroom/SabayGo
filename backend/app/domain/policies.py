@@ -35,11 +35,23 @@ _BOUNDS: dict[str, tuple[Decimal, Decimal | None]] = {
     "special_trip_speed_kmh": (Decimal(1), None),
 }
 
+# A string policy that names one of a few rules.
+CHOICES: dict[str, tuple[str, ...]] = {
+    # How a route trip's 15 % is counted (042): 'full_van' -- the seat
+    # capacity at the full-route fare, the owner's decision of 1 Dec 2026 --
+    # or 'fares', 15 % of each paid fare, the rule until then.
+    "fee_basis": ("full_van", "fares"),
+}
+
 
 def check_policy_value(key: str, data_type: str, raw: str) -> str:
     """The value to store, or ValueError with the reason in plain words."""
     value = raw.strip()
     if value == "" and key in MAY_BE_UNSET:
+        return value
+    if key in CHOICES:
+        if value not in CHOICES[key]:
+            raise ValueError("must be one of " + ", ".join(CHOICES[key]))
         return value
 
     number: Decimal | None = None

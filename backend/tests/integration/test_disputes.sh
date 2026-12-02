@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Rev 603 R7: operator disputes (change brief 2.1, Table 39; T9-T11).
+# Rev 603 R7: operator disputes (change brief 2.1, Table 39; T10), driving
+# flags only since 1 Dec 2026: the 15 % is fixed on a full van, so a fare
+# line changes nothing and can no longer be disputed (the owner's
+# decision). Fare-line disputes recorded before then keep their records.
 #
 #   ./db/reset-dev.sh --soon && ./tests/integration/test_disputes.sh
 #
-# Fare lines are made by cash walk-ins on TRIP-DEMO-00000001 and -02
-# (ABC-1234 and XYZ-9876, dispatcher@, depart in 20 min). Driving flags
-# are written with SQL, since R9 computes them: two on a completed trip
-# of dispatcher2@ given one GPS reading, one on a trip with none.
+# A fare line is made by a cash walk-in on TRIP-DEMO-00000001 (ABC-1234,
+# dispatcher@). Driving flags are written with SQL, since R9 computes
+# them: three on a completed trip of dispatcher2@ given one GPS reading,
+# one on a trip with none.
 set -uo pipefail
 
 API="${SABAYGO_API:-http://127.0.0.1:8000/api/v1}"
@@ -77,132 +80,22 @@ PT=$(login passenger)
   && ok "manager, cashier, dispatchers and passenger signed in" || { bad "login"; exit 1; }
 
 # ╔═══════════════════════════════════════════════════════════════╗
-hdr "1. The operator disputes a fare line at the counter (T9)"
+hdr "1. A fare line is no longer disputed (1 Dec)"
 BEFORE=$(lines $TRIP1)
 is "$(walkin $TRIP1 2)" 201 "the Dispatcher lists a cash passenger to stop 2"
-newline $TRIP1 "$BEFORE"; A=$NL; SA=$NS
-DUE0=$(share $TRIP1 amount_due)
-is "$(dispute "$D2T" fare_line "$A" "Not mine")" 403 "another trip's Dispatcher cannot record it"
-is "$(dispute "$PT" fare_line "$A" "Not mine")" 403 "nor a passenger"
+newline $TRIP1 "$BEFORE"; A=$NL
 is "$(code POST /disputes '{"subject":"fare_line","operator_statement":"x"}' "$CT")" 422 \
-   "a fare-line dispute names its line"
-is "$(dispute "$CT" fare_line "$A" "   ")" 422 "the operator's own words are required"
-is "$(dispute "$DT" fare_line "$A" "That seat was my nephew. He rode free.")" 201 \
-   "the trip's Dispatcher records the operator's dispute of the cash seat"
-DA=$(field "['dispute_id']")
-is "$(field "['subject']")/$(field "['amount_disputed']")/$(field "['status']")/$(field "['raised_by_role']")" \
-   "fare_line/$SA/open/dispatcher" "Fare_Line, AmountDisputed = the line's share (P$SA), open, by the Dispatcher"
-python3 -c "
-import json; d = json.load(open('/tmp/dp.json'))
-assert d['item'].startswith('1 × ₱') and ' to ' in d['item'], d['item']
-assert d['trip_label'] and d['plate_number'] and d['raised_by_name'] and d['decided_by_name'] is None
-" && ok "it reads for the screen: the trip, the van, the line in words, who recorded it" || bad "words: $(cat /tmp/dp.json)"
-is "$(dispute "$CT" fare_line "$A" "Again")" 409 "one line carries one dispute"
-is "$(share $TRIP1 disputed)/$(field "['amount_due']")" "$SA/$(sub "$DUE0" "$SA")" \
-   "the disputed share is shown apart and left out of the amount due"
-is "$(notes "$OT" dispute_raised $TRIP1)" 1 "the Terminal Manager is alerted: Dispute Raised"
+   "a fare-line dispute still has to name its line"
+is "$(dispute "$PT" fare_line "$A" "Not mine")" 403 "a passenger records no dispute"
+is "$(dispute "$CT" fare_line "$A" "No such passenger.")" 409 "the Cashier cannot record a dispute of a fare line"
+field "['detail']" | grep -q "Only a driving flag can be disputed" && ok "told why: the 15 % is fixed on a full van; only a driving flag" \
+  || bad "wording: $(field "['detail']")"
+is "$(dispute "$DT" fare_line "$A" "No such passenger.")" 409 "nor the trip's Dispatcher"
 
-BEFORE=$(lines $TRIP1)
-is "$(walkin $TRIP1 2)" 201 "a second cash passenger to stop 2"
-newline $TRIP1 "$BEFORE"
-is "$NC" 1 "goes on a line of its own"
-is "$(sql "SELECT passenger_count FROM remittance_lines WHERE line_id = '$A'")" 1 \
-   "the contested line stays as it was contested"
-
-# ╔═══════════════════════════════════════════════════════════════╗
-hdr "2. The undisputed part is paid; the line is closed to disputes (T9, T11)"
-DUE=$(share $TRIP1 amount_due)
-is "$(pay $TRIP1 "$DUE")" 200 "T9 the operator pays the undisputed part (P$DUE)"
-is "$(field "['payment_status']")/$(field "['amount_due']")/$(field "['disputed']")" "paid/0.00/$SA" \
-   "paid, nothing due, P$SA waits"
-code GET "/statements?date=$(date +%F)" "" "$CT" >/dev/null
-python3 -c "
-import json; s = [x for x in json.load(open('/tmp/dp.json')) if x['recorded_by_name']]
-assert s and s[0]['operator_name'] and all(l['trip_departure'] for l in s[0]['lines'])
-" && ok "the van's statement names the operator and who recorded the payment, line by trip" || bad "statement words"
-code GET "/trips/$TRIP1/share" "" "$CT" >/dev/null
-OTHER=$(python3 -c "import json;print([l['line_id'] for l in json.load(open('/tmp/dp.json'))['lines'] if l['line_id']!='$A'][0])")
-is "$(dispute "$CT" fare_line "$OTHER" "Wrong fare")" 409 "T11 a line cannot be disputed after the payment is recorded"
-field "['detail']" | grep -q "not after" && ok "and the Cashier is told why" || bad "detail: $(field "['detail']")"
-BEFORE=$(lines $TRIP1)
-is "$(walkin $TRIP1 3)" 201 "a cash passenger is added after the payment"
-newline $TRIP1 "$BEFORE"; T=$NL; ST=$NS
-is "$(sql "SELECT is_top_up FROM remittance_lines WHERE line_id = '$T'")" 1 "as a top-up line"
-is "$(dispute "$CT" fare_line "$T" "He is a barker. He paid nothing.")" 201 \
-   "a top-up can be disputed until it is paid"
-DT1=$(field "['dispute_id']")
-is "$(field "['raised_by_role']")" cashier "raised by the Cashier"
-is "$(share $TRIP1 amount_due)" 0.00 "so nothing is due"
-is "$(code POST /trips/$TRIP1/start "" "$CT")" 200 \
-   "T9 Start is allowed: the block checks the undisputed amount only"
-
-# ╔═══════════════════════════════════════════════════════════════╗
-hdr "3. Only the Terminal Manager decides (T9 a, b)"
-is "$(decide "$CT" "$DA" upheld "ok")" 403 "a Cashier who tries to decide is refused"
-is "$(decide "$DT" "$DA" upheld "ok")" 403 "so is a Dispatcher"
-is "$(decide "$OT" "$DA" upheld "  ")" 422 "a decision needs its reason"
-is "$(decide "$OT" "$DA" upheld "ok" 1.00)" 422 "only an adjusted decision sets an amount"
-OWED=$(stmt ABC-1234 remittance_owed); DECL=$(stmt ABC-1234 walk_in_income)
-GA=$(sql "SELECT gross_fare FROM remittance_lines WHERE line_id = '$A'")
-is "$(decide "$OT" "$DA" upheld "The nephew rides free, as A2Z agreed.")" 200 "T9 a the Terminal Manager upholds it"
-is "$(field "['status']")/$(field "['outcome']")/$(field "['decided_by']")/$(field "['decision_note']")" \
-   "resolved/upheld/USER-MANAGER-0001/The nephew rides free, as A2Z agreed." "DecidedBy and DecisionNote stored"
-[ "$(field "['decided_at']")" != "None" ] && ok "and DecidedAt" || bad "no decided_at"
-is "$(stmt ABC-1234 remittance_owed)/$(stmt ABC-1234 walk_in_income)" \
-   "$(sub "$OWED" "$SA")/$(sub "$DECL" "$GA")" "the line leaves the amount owed, and its fare the walk-in income"
-is "$(decide "$OT" "$DA" rejected "Changed my mind")" 409 "a decision is final"
-is "$(decide "$OT" "$DT1" rejected "Your own Dispatcher listed him.")" 200 "T9 b the top-up dispute is rejected"
-is "$(share $TRIP1 amount_due)/$(field "['payment_status']")" "$ST/unpaid" \
-   "its share becomes due, and the trip is unpaid again"
-is "$(pay $TRIP1 "$ST")" 200 "the Cashier records it"
-is "$(stmt ABC-1234 status)/$(stmt ABC-1234 amount_due)/$(stmt ABC-1234 disputed)" settled/0.00/0.00 \
-   "the statement is settled"
-
-# ╔═══════════════════════════════════════════════════════════════╗
-hdr "4. Adjusted and withdrawn (T9 c)"
-BEFORE=$(lines $TRIP2)
-walkin $TRIP2 2 >/dev/null; newline $TRIP2 "$BEFORE"; B=$NL; SB=$NS; BEFORE="$BEFORE $B"
-walkin $TRIP2 3 >/dev/null; newline $TRIP2 "$BEFORE"; C=$NL; SC=$NS; BEFORE="$BEFORE $C"
-walkin $TRIP2 4 >/dev/null; newline $TRIP2 "$BEFORE"; W=$NL; SW=$NS
-[ "$B" != - ] && [ "$C" != - ] && [ "$W" != - ] && ok "three cash lines on XYZ-9876's trip" || bad "lines $B $C $W"
-TOTAL=$(share $TRIP2 amount_due)
-dispute "$CT" fare_line "$B" "That fare was for a child." >/dev/null; DB=$(field "['dispute_id']")
-dispute "$OT" fare_line "$C" "He got off early, at the market." >/dev/null; DC=$(field "['dispute_id']")
-is "$(field "['raised_by_role']")" terminal_manager "the Terminal Manager records one too"
-dispute "$DT" fare_line "$W" "No such passenger." >/dev/null; DW=$(field "['dispute_id']")
-is "$(share $TRIP2 disputed)" "$(add "$SB" "$SC" "$SW")" "three shares wait"
-is "$(code POST /disputes/$DW/withdraw '{"note":"The operator found the receipt."}' "$D2T")" 403 \
-   "another trip's Dispatcher cannot withdraw it"
-is "$(code POST /disputes/$DW/withdraw '{"note":"The operator found the receipt."}' "$DT")" 200 \
-   "the operator withdraws one"
-is "$(field "['status']")/$(field "['outcome']")/$(field "['decided_by']")" withdrawn/None/USER-DISPATCHER-0001 \
-   "Withdrawn, no outcome, who recorded it"
-is "$(share $TRIP2 amount_due)" "$(sub "$TOTAL" "$(add "$SB" "$SC")")" "its share is due again"
-is "$(decide "$OT" "$DW" upheld "ok")" 409 "a withdrawn dispute is not decided"
-is "$(dispute "$CT" fare_line "$W" "Second thoughts.")" 201 "a withdrawn dispute does not block a new one"
-DW2=$(field "['dispute_id']")
-is "$(code POST /disputes/$DW2/withdraw '{}' "$CT")" 200 "and the Cashier records its withdrawal"
-HALF=$(python3 -c "from decimal import Decimal as D;print((D('$SC')/2).quantize(D('0.01')))")
-is "$(decide "$OT" "$DC" adjusted "Half fare to the market." "$(add "$SC" 0.01)")" 422 \
-   "an adjusted share above the disputed one is refused"
-is "$(decide "$OT" "$DC" adjusted "Half fare to the market.")" 422 "an adjusted decision names the share due"
-OWED=$(stmt XYZ-9876 remittance_owed); DECL=$(stmt XYZ-9876 walk_in_income)
-is "$(decide "$OT" "$DC" adjusted "Half fare to the market." "$HALF")" 200 "T9 c adjusted"
-is "$(field "['outcome']")/$(field "['adjusted_amount']")" "adjusted/$HALF" "AdjustedAmount stored"
-is "$(stmt XYZ-9876 remittance_owed)/$(stmt XYZ-9876 walk_in_income)" "$(sub "$OWED" "$(sub "$SC" "$HALF")")/$DECL" \
-   "the share due is the adjusted amount; the fares stay"
-is "$(decide "$OT" "$DB" rejected "A child pays full fare on this route.")" 200 "the child's fare is rejected"
-DUE=$(share $TRIP2 amount_due)
-is "$DUE" "$(add "$(sub "$TOTAL" "$SC")" "$HALF")" "due: everything but the adjusted part"
-is "$(code POST /trips/$TRIP2/start "" "$CT")" 409 "Start waits for it"
-is "$(pay $TRIP2 "$DUE")" 200 "the Cashier records it"
-is "$(code POST /trips/$TRIP2/start "" "$CT")" 200 "and Start is allowed"
-
-# ╔═══════════════════════════════════════════════════════════════╗
-hdr "5. A driving flag, after the trip (T10)"
+hdr "2. A driving flag, after the trip (T10)"
 YDAY=$(sql "SELECT service_date FROM trips WHERE trip_id = '$DONE'")
 sql "INSERT INTO trip_location_pings (trip_id, van_id, latitude, longitude, recorded_at) SELECT trip_id, van_id, 7.0731, 125.6128, departure_datetime FROM trips WHERE trip_id = '$DONE'"
-for n in 1 2; do
+for n in 1 2 4; do
   sql "INSERT INTO driving_events (driving_event_id, trip_id, flag_type, start_at, end_at, duration_s) SELECT 'FLAG-DSP-$n', trip_id, 'unscheduled_stop', departure_datetime + INTERVAL 20 MINUTE, departure_datetime + INTERVAL 24 MINUTE, 240 FROM trips WHERE trip_id = '$DONE'"
 done
 sql "INSERT INTO driving_events (driving_event_id, trip_id, flag_type, start_at, max_speed_kmh, limit_kmh) SELECT 'FLAG-DSP-3', trip_id, 'overspeed', departure_datetime, 92.0, 80.0 FROM trips WHERE trip_id = '$TRIP1'"
@@ -221,6 +114,8 @@ is "$(sql "SELECT CONCAT_WS('/', status, terminal_fees_owed + held_share - settl
 is "$(dispute "$CT" driving_flag FLAG-DSP-1 "Again")" 409 "one flag carries one dispute"
 is "$(decide "$OT" "$DF1" adjusted "Half" 0.00)" 409 "a driving flag cannot be adjusted"
 is "$(decide "$D2T" "$DF1" upheld "ok")" 403 "the Dispatcher cannot decide it"
+is "$(decide "$CT" "$DF1" upheld "ok")" 403 "nor the Cashier: only the Terminal Manager decides"
+is "$(decide "$OT" "$DF1" upheld "  ")" 422 "a decision needs its reason"
 is "$(decide "$OT" "$DF1" upheld "Stopping for a child is safe driving.")" 200 "the Terminal Manager upholds it"
 is "$(sql "SELECT review_status FROM driving_events WHERE driving_event_id = 'FLAG-DSP-1'")" dismissed \
    "the flag is dismissed"
@@ -233,12 +128,28 @@ is "$(dispute "$DT" driving_flag FLAG-DSP-3 "I was not speeding.")" 409 \
    "a flag whose trip has no GPS readings kept cannot be disputed"
 
 # ╔═══════════════════════════════════════════════════════════════╗
-hdr "6. Reading disputes"
-is "$(code GET "/disputes?trip_id=$TRIP1" "" "$DT")" 200 "the Dispatcher lists their trip's disputes"
-is "$(count)" 2 "both of them"
+hdr "3. Withdrawn by the operator"
+is "$(dispute "$D2T" driving_flag FLAG-DSP-4 "I stopped for a flat tyre.")" 201 "the operator disputes a third flag"
+DW=$(field "['dispute_id']")
+is "$(code POST /disputes/$DW/withdraw '{"note":"The tyre was fine after all."}' "$DT")" 403 \
+   "another trip's Dispatcher cannot withdraw it"
+is "$(code POST /disputes/$DW/withdraw '{"note":"The tyre was fine after all."}' "$D2T")" 200 \
+   "the operator withdraws it, through the trip's Dispatcher"
+is "$(field "['status']")/$(field "['outcome']")" withdrawn/None "Withdrawn, no outcome"
+is "$(decide "$OT" "$DW" upheld "ok")" 409 "a withdrawn dispute is not decided"
+is "$(dispute "$CT" driving_flag FLAG-DSP-4 "Second thoughts: it was the tyre.")" 201 \
+   "a withdrawn dispute does not block a new one"
+DW2=$(field "['dispute_id']")
+is "$(code POST /disputes/$DW2/withdraw '{"note":"Withdrawn at the counter."}' "$CT")" 200 \
+   "and the Cashier records its withdrawal"
+
+# ╔═══════════════════════════════════════════════════════════════╗
+hdr "4. Reading disputes"
+is "$(code GET "/disputes?trip_id=$DONE" "" "$D2T")" 200 "the Dispatcher lists their trip's disputes"
+is "$(count)" 4 "all four: two decided, two withdrawn"
 is "$(code GET /disputes "" "$DT")" 422 "a Dispatcher names the trip"
-is "$(code GET "/disputes?trip_id=$TRIP1" "" "$D2T")" 403 "not another Dispatcher's trip"
-code GET "/disputes?trip_id=$TRIP2&status=withdrawn" "" "$OT" >/dev/null
+is "$(code GET "/disputes?trip_id=$DONE" "" "$DT")" 403 "not another Dispatcher's trip"
+code GET "/disputes?trip_id=$DONE&status=withdrawn" "" "$OT" >/dev/null
 is "$(count)" 2 "the office filters by trip and status"
 code GET "/disputes?status=open" "" "$CT" >/dev/null
 is "$(count)" 0 "nothing is left open"

@@ -118,7 +118,7 @@ class _TerminalsStepState extends State<TerminalsStep> {
                   empty: const EmptyState(
                     icon: Icons.location_on_outlined,
                     title: 'No terminals yet',
-                    hint: 'Add this terminal with the form, then every other terminal on the route.',
+                    hint: 'Press Add terminal above for this terminal, then every other terminal on the route.',
                   ),
                   rows: [
                     for (final t in terminals)
@@ -140,7 +140,6 @@ class _TerminalsStepState extends State<TerminalsStep> {
                 ),
       addLabel: 'Add terminal',
       onAdd: () => setState(() => _selected = null),
-      openWhenEmpty: _terminals != null && terminals.isEmpty,
       addForm: SidePanel(
         title: 'Add terminal',
         child: TerminalForm(key: ValueKey('new-$_blank'), onSave: (d, another) => _save(null, d, another)),

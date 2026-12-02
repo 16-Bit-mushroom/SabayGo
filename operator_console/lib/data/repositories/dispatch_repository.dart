@@ -81,6 +81,10 @@ class TripBoardEntry {
     required this.unauditedReason,
     required this.departureSource,
     required this.changeNote,
+    this.overrideByName,
+    this.overrideAt,
+    this.overrideNote,
+    this.fullVanShare,
     required this.paymentStatus,
     required this.seatCapacity,
     required this.booked,
@@ -122,6 +126,15 @@ class TripBoardEntry {
   /// The terminal fees (brief 2.1: A2Z's 15 %, the DCOTT ticket, the
   /// day's parking): unpaid | paid | overridden | left_unpaid.
   final String paymentStatus;
+  /// The Terminal Manager's override: kept after the fees are paid, so a
+  /// paid trip still says it was let go first, by whom and why (30 Nov).
+  final String? overrideByName;
+  final DateTime? overrideAt;
+  final String? overrideNote;
+  /// On a full-van statement, the trip's fixed 15 %: seat capacity x the
+  /// full-route fare (1 Dec 2026). Null under the per-fare rule.
+  final double? fullVanShare;
+  bool get wasOverridden => overrideAt != null;
 
   bool get isAssigned => vanId != null && dispatcherId != null;
   bool get awaitsReview => startReviewStatus == 'pending';
@@ -161,6 +174,10 @@ class TripBoardEntry {
         departureSource: j['departure_source'] as String?,
         changeNote: j['change_note'] as String?,
         paymentStatus: j['payment_status'] as String,
+        overrideByName: j['override_by_name'] as String?,
+        overrideAt: j['override_at'] == null ? null : DateTime.parse(j['override_at'] as String),
+        overrideNote: j['override_note'] as String?,
+        fullVanShare: j['full_van_share'] == null ? null : double.parse(j['full_van_share'].toString()),
         seatCapacity: j['seat_capacity'] as int,
         booked: j['booked'] as int,
         checkedIn: j['checked_in'] as int,
@@ -382,6 +399,9 @@ class TripShare {
     required this.operatorShareOver,
     required this.lines,
     required this.beforeDeparture,
+    this.fullVanShare,
+    this.fullRouteFare,
+    this.seatCapacity = 14,
   });
 
   final String tripId;
@@ -397,6 +417,11 @@ class TripShare {
   final double operatorShareOver;
   final List<ShareLine> lines;
   final bool beforeDeparture;
+  /// The trip's fixed 15 % on a full-van statement, and what it is made
+  /// of; null under the per-fare rule (1 Dec 2026).
+  final double? fullVanShare;
+  final double? fullRouteFare;
+  final int seatCapacity;
 
   /// Still to give the operator; 0 when nothing is.
   double get operatorShareLeft {
@@ -416,6 +441,9 @@ class TripShare {
         operatorShareOver: double.parse((j['operator_share_over'] ?? 0).toString()),
         lines: (j['lines'] as List).map((e) => ShareLine.fromJson(e as Map<String, dynamic>)).toList(),
         beforeDeparture: beforeDeparture,
+        fullVanShare: j['full_van_share'] == null ? null : double.parse(j['full_van_share'].toString()),
+        fullRouteFare: j['full_route_fare'] == null ? null : double.parse(j['full_route_fare'].toString()),
+        seatCapacity: (j['seat_capacity'] as int?) ?? 14,
       );
 }
 

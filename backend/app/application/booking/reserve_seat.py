@@ -45,7 +45,7 @@ CASH_BOOKABLE = {
     TripStatus.BOARDING.value,
 }
 
-CASH_TYPES = {BookingType.WALK_IN, BookingType.DRIVER_ISSUED}
+CASH_TYPES = {BookingType.WALK_IN}
 
 
 @dataclass(frozen=True)

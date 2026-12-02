@@ -6,18 +6,15 @@ class NotificationSettings {
   const NotificationSettings({
     required this.pushEnabled,
     required this.tripUpdates,
-    required this.tailoredSchedules,
   });
 
   final bool pushEnabled;
   final bool tripUpdates;
-  final bool tailoredSchedules;
 
   factory NotificationSettings.fromApi(Map<String, dynamic> j) =>
       NotificationSettings(
         pushEnabled: j['push_enabled'] as bool,
         tripUpdates: j['trip_updates'] as bool,
-        tailoredSchedules: j['tailored_schedules'] as bool,
       );
 }
 
@@ -71,12 +68,10 @@ class ProfileRepository {
   Future<NotificationSettings> updateSettings({
     bool? pushEnabled,
     bool? tripUpdates,
-    bool? tailoredSchedules,
   }) async {
     final json = await _api.patch('/users/me/settings', body: {
       if (pushEnabled != null) 'push_enabled': pushEnabled,
       if (tripUpdates != null) 'trip_updates': tripUpdates,
-      if (tailoredSchedules != null) 'tailored_schedules': tailoredSchedules,
     });
     return NotificationSettings.fromApi(json as Map<String, dynamic>);
   }

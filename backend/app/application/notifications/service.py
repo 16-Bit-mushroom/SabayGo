@@ -1,8 +1,8 @@
 """In-app notifications.
 
-Rows in `notifications` are the record; FCM delivery is a later concern
-(the roadmap's Tier 3 decision: an in-app list is enough for testing, so
-`delivery_status` stays 'queued' and `fcm_message_id` stays NULL).
+Rows in `notifications` are the record and the delivery: the apps read
+them. Push notifications are not part of the study (044 removed the
+unused push columns).
 
 Producers add rows to the caller's session without committing, so an
 event and the alerts about it land in one transaction. Each alert points
@@ -88,7 +88,6 @@ class NotificationService:
                     related_entity_type="sos",
                     related_entity_id=alert.sos_id,
                     is_read=False,
-                    delivery_status="queued",
                     created_at=now,
                 )
             )
@@ -122,7 +121,6 @@ class NotificationService:
                 related_entity_type="sos",
                 related_entity_id=alert.sos_id,
                 is_read=False,
-                delivery_status="queued",
                 created_at=app_tz.now(),
             )
         )
@@ -173,7 +171,6 @@ class NotificationService:
                     related_entity_type=entity[0],
                     related_entity_id=entity[1],
                     is_read=False,
-                    delivery_status="queued",
                     created_at=now,
                 )
             )
@@ -197,7 +194,6 @@ class NotificationService:
                     related_entity_type="trip",
                     related_entity_id=trip.trip_id,
                     is_read=False,
-                    delivery_status="queued",
                     created_at=now,
                 )
             )
@@ -223,7 +219,6 @@ class NotificationService:
                 related_entity_type=entity[0],
                 related_entity_id=entity[1],
                 is_read=False,
-                delivery_status="queued",
                 created_at=app_tz.now(),
             )
         )

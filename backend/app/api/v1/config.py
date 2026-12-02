@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, or_, select
 
 from app.api.v1.deps import MANAGER, OFFICE, CurrentUser, SessionDep
+from app.application.finance.statement import Statements
 from app.application.scheduling.generate_trips import (
     CreateSpecialTripUseCase,
     GenerateDailyTripsUseCase,
@@ -34,6 +35,7 @@ from app.infrastructure.models import (
     FareMatrix,
     Operator,
     PassengerEvent,
+    Remittance,
     RemittanceLine,
     Route,
     RouteStop,
@@ -887,6 +889,13 @@ class TripBoardOut(BaseModel):
     unaudited_reason: str | None
     departure_source: str | None
     payment_status: str
+    # The Terminal Manager's override, kept after the fees are paid (30 Nov).
+    override_by_name: str | None = None
+    override_at: dt.datetime | None = None
+    override_note: str | None = None
+    # On a 'full_van' statement, the trip's fixed 15 %: rate x seat
+    # capacity x full-route fare (1 Dec 2026). None otherwise.
+    full_van_share: Decimal | None = None
     change_note: str | None
     seat_capacity: int
     booked: int
@@ -945,7 +954,7 @@ async def trip_board(session: SessionDep, date: dt.date | None = None) -> list[T
         ).all()
     }
     people = {t.dispatcher_id for t in trips} | {t.assigned_by for t in trips} \
-        | {t.started_by for t in trips}
+        | {t.started_by for t in trips} | {t.payment_override_by for t in trips}
     dispatcher_ids = people - {None}
     names = {
         p.user_id: f"{p.first_name} {p.last_name}"
@@ -975,8 +984,14 @@ async def trip_board(session: SessionDep, date: dt.date | None = None) -> list[T
     )).all()}
     gap = dt.timedelta(seconds=await PolicyRepository(session).get_int("heartbeat_gap_seconds"))
     now = dt.datetime.now(APP_TZ).replace(tzinfo=None)
+    money = Statements(session)
+    statements = {(r.van_id, r.service_date): r for r in (await session.execute(
+        select(Remittance).where(Remittance.van_id.in_({t.van_id for t in trips} - {None}),
+                                 Remittance.service_date.in_({t.service_date for t in trips}))
+    )).scalars()} if trips else {}
     out = []
     for t in trips:
+        held = statements.get((t.van_id, t.service_date))
         c = counts.get(t.trip_id)
         phone = phones.get(t.van_id)
         door = doors.get(t.trip_id)
@@ -1002,6 +1017,10 @@ async def trip_board(session: SessionDep, date: dt.date | None = None) -> list[T
             unaudited_reason=t.unaudited_reason,
             departure_source=t.departure_source,
             payment_status=t.payment_status,
+            override_by_name=names.get(t.payment_override_by),
+            override_at=t.payment_override_at,
+            override_note=t.payment_override_note,
+            full_van_share=await money.trip_share(t, held) if held else None,
             change_note=t.change_note,
             seat_capacity=t.seat_capacity,
             booked=int(c.booked or 0) if c else 0,

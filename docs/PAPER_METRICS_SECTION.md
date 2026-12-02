@@ -208,12 +208,33 @@ exceeding that of illumination reduction to 35 percent of nominal.
 
 Each degradation was applied to the full set of 1,643 evaluation images.
 
+**Table F. Counting accuracy at the phone's input sizes (threshold 0.45)**
+
+| Input size | MAE | Exact count (%) | False alarm, Δ > 0 (%) | Detects 1 concealed (%) |
+|---|---|---|---|---|
+| 640 px (Tables B–E) | 0.34 | 74.7 | 2.7 | 77.5 |
+| 416 px | 0.38 | 74.3 | 2.2 | 76.5 |
+| 320 px | 0.45 | 70.2 | 2.3 | 72.4 |
+
+The phone runs the model at a smaller input than the 640 pixels evaluated
+above, so the evaluation was repeated at 416 and 320 pixels on the same
+images. At 416 pixels little changed: the mean absolute error rose from
+0.34 to 0.38 and detection of a single concealed boarding fell by one
+point, while false alarms stayed near 2 percent. At 320 pixels the error
+rose to 0.45 and detection fell to 72.4 percent. The 640-pixel results
+reproduced the earlier run exactly.
+
 **Inference latency.** Measured on the development host, single-frame
 inference required a mean of 101 ms, a median of 91 ms, and a 95th percentile
 of 140 ms across 1,643 frames, exclusive of image acquisition and network
-transport. These figures were obtained on a general-purpose workstation and
-do not characterise the Orange Pi 5 edge device specified in Section 2.3.4,
-which was not available for measurement.
+transport. These figures were obtained on a general-purpose workstation. On the
+in-van phone (realme 8 5G, MediaTek Dimensity 700), YOLOv8n on the CPU
+with half-precision weights needed a mean of 26.2 ms per frame at 320
+pixels (95th percentile 29.2 ms) and 45.4 ms at 416 pixels (49.5 ms),
+faster than the phone's GPU at both sizes, with no thermal throttling
+over a 9.5-minute bench run. These are bench measurements; the frame
+rate sustained over a full trip on vehicle power has not yet been
+measured, and no operating frame rate is claimed.
 
 **Limitations of the evaluation.** The evaluation images are photographs of
 general scenes satisfying occupancy and framing criteria chosen for

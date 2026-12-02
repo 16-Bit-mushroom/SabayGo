@@ -9,12 +9,13 @@ dispute over their own earlier decision, since there is no third role
 (a limitation the paper states).
 
 What can be disputed, and until when:
-  - a fare line, until the Cashier records a payment on its statement
-    after the line was written (T11). Payments are recorded against the
-    statement, not against lines, so that payment is the one that
-    covered it. A top-up line can be disputed until the next payment;
   - a driving flag, after the trip too, while the trip's GPS readings
-    are kept (T10). It withholds nothing (amount_disputed 0.00).
+    are kept (T10). It withholds nothing (amount_disputed 0.00);
+  - a fare line, no longer (1 Dec 2026, the owner's decision): the 15 %
+    is fixed on a full van, so no line changes it. Until then a line could
+    be disputed until the Cashier recorded a payment covering it (T11);
+    those disputes keep their records, and the rules below still decide
+    and count them.
 One item carries one dispute: a second is refused while one is open or
 decided. A withdrawn dispute does not block a new one.
 
@@ -51,13 +52,11 @@ from app.application.notifications.service import NotificationService, trip_labe
 from app.application.operations.guards import assert_assigned_to_trip
 from app.core import timezone as app_tz
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
-from app.domain.enums import Role, TripStatus
+from app.domain.enums import Role
 from app.infrastructure.models import (
     Dispute,
     DrivingEvent,
     Remittance,
-    RemittanceLine,
-    Terminal,
     Trip,
     TripLocationPing,
     User,
@@ -90,32 +89,15 @@ class Disputes:
 
     # ------------------------------------------------------------ record
     async def raise_on_line(self, line_id: str, *, by: User, statement: str) -> Dispute:
-        """The operator contests a fare line before paying (T9, T11)."""
-        words = _text(statement, limit=500, what="the operator's statement")
-        trip_id = await self.session.scalar(
-            select(RemittanceLine.trip_id).where(RemittanceLine.line_id == line_id))
-        if trip_id is None:
-            raise NotFoundError("Fare line not found.")
-        trip = await self._recorder_trip(trip_id, by)
-        # Re-read under the trip's lock: a change of van moves the line.
-        line = (await self.session.execute(
-            select(RemittanceLine).where(RemittanceLine.line_id == line_id)
-            .execution_options(populate_existing=True)
-        )).scalar_one()
-        account = await self._locked_statement(line.remittance_id)
-        if trip.status == TripStatus.CANCELLED.value:
-            raise ConflictError("This trip was voided: it owes nothing.")
-        if account.settled_at is not None and line.created_at <= account.settled_at:
-            raise ConflictError(
-                f"The payment covering this line was recorded at {account.settled_at:%H:%M}. "
-                "A fare line is disputed before the share is paid, not after."
-            )
-        await self._none_standing(Dispute.line_id == line_id)
-        dispute = self._new(trip, account, by=by, words=words, subject="fare_line",
-                            line_id=line_id, amount=line.share_amount)
-        await self._tell_manager(trip, by, await self._line_text(line), dispute)
-        await self.session.commit()
-        return dispute
+        """Refused since 1 Dec 2026: a route trip's 15 % is fixed on a full
+        van, so no passenger line changes what is owed, and the owner chose
+        to keep disputes for driving flags only (a rental's fee is agreed
+        with the office up front). Fare-line disputes recorded before then
+        keep their records and decisions."""
+        raise ConflictError(
+            "A fare line can no longer be disputed: the 15 % is fixed on a full van. "
+            "Only a driving flag can be disputed."
+        )
 
     async def raise_on_flag(self, driving_event_id: str, *, by: User, statement: str) -> Dispute:
         """The operator contests a driving flag, after the trip too (T10)."""
@@ -325,14 +307,6 @@ class Disputes:
                 and await self.money.due(account) > 0):
             trip.payment_status = "unpaid"
 
-    async def _line_text(self, line: RemittanceLine) -> str:
-        if line.request_id is not None:
-            return f"the rental fee of ₱{line.gross_fare:,.2f}"
-        to = await self.session.scalar(
-            select(Terminal.terminal_name).where(Terminal.terminal_id == line.dest_terminal_id))
-        seats = f"{line.passenger_count} seat{'s' if line.passenger_count > 1 else ''}"
-        group = line.income_group.replace("_", "-")
-        return f"the {group} line to {to} ({seats}, share ₱{line.share_amount:,.2f})"
 
     async def _tell_manager(self, trip: Trip, by: User, item: str, dispute: Dispute) -> None:
         await self.session.flush()

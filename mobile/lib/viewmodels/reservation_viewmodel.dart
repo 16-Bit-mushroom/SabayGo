@@ -79,17 +79,19 @@ class ReservationViewModel extends ChangeNotifier {
   bool get isConfirmed => status == 'confirmed';
   bool get isCheckedIn => status == 'checked_in';
   bool get isBoarded => status == 'boarded';
-  bool get isCancelled => status == 'cancelled';
+  /// Cancelled, or on a trip the cooperative called off (30 Nov).
+  bool get isCancelled => status == 'cancelled' || tripCalledOff;
+  bool get tripCalledOff => tripStatus == 'cancelled';
   bool get isActive =>
-      isConfirmed || isCheckedIn || (isBoarded && tripStatus != 'completed' && tripStatus != 'cancelled');
+      !tripCalledOff && (isConfirmed || isCheckedIn || (isBoarded && tripStatus != 'completed'));
   bool get wasReleased => cancelReason == 'auto_release';
   /// "I'm here to pay" (12 Nov): offered while the seat is unpaid; paying
   /// at the terminal is itself the check-in, so a paid seat needs nothing.
-  bool get canCheckIn => hasLiveBooking && isConfirmed && !isPaid;
+  bool get canCheckIn => hasLiveBooking && isConfirmed && !isPaid && !tripCalledOff;
 
   /// Pressed "I'm here to pay" and waiting for the Dispatcher to take the
   /// cash.
-  bool get isWaitingToPay => hasLiveBooking && isCheckedIn && !isPaid;
+  bool get isWaitingToPay => hasLiveBooking && isCheckedIn && !isPaid && !tripCalledOff;
   bool get canUndoCheckIn => hasLiveBooking && isCheckedIn;
 
   void _apply(BookingSummary b) {

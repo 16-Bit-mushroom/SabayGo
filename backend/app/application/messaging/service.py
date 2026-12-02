@@ -4,8 +4,7 @@ Every conversation has exactly two sides, and which roles may pair is
 fixed, not left to the client: passenger<->Dispatcher requires a shared
 trip (the passenger's booking and the Dispatcher's assignment);
 anyone<->office is an "office" thread with no trip context. The operator
-has no account, so there is no thread with the van's driver; the legacy
-'conductor_driver' kind only keeps old history.
+has no account, so there is no thread with the van's driver.
 
 The office kind is a shared inbox rather than a 1:1 thread with one
 employee -- `participant_two_id` stays NULL and any active Terminal

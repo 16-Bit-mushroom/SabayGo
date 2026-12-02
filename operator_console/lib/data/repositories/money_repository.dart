@@ -37,6 +37,7 @@ class Statement {
     required this.operatorShareDiffers,
     required this.status,
     required this.settledAt,
+    this.feeBasis = 'fares',
     required this.settlementRef,
     required this.recordedByName,
     required this.handedOverByName,
@@ -93,6 +94,10 @@ class Statement {
   final double? operatorShareDifference;
   final bool operatorShareDiffers;
   final String status; // open | settled
+  /// The rule the statement opened under: 'fares' (15 % of each fare) or
+  /// 'full_van' (each route trip's 15 % fixed on a full van, 1 Dec 2026).
+  final String feeBasis;
+  bool get fullVan => feeBasis == 'full_van';
   final DateTime? settledAt;
   final String? settlementRef;
   final String? recordedByName;
@@ -130,6 +135,7 @@ class Statement {
             j['operator_share_difference'] == null ? null : _money(j['operator_share_difference']),
         operatorShareDiffers: j['operator_share_differs'] as bool? ?? false,
         status: j['status'] as String,
+        feeBasis: (j['fee_basis'] as String?) ?? 'fares',
         settledAt: _time(j['settled_at']),
         settlementRef: j['settlement_ref'] as String?,
         recordedByName: j['recorded_by_name'] as String?,
@@ -308,9 +314,6 @@ class MoneyRepository {
         }) as List)
           Dispute.fromJson(d as Map<String, dynamic>)
       ];
-
-  Future<void> disputeLine(String lineId, String statement) => _api.post('/disputes',
-      body: {'subject': 'fare_line', 'line_id': lineId, 'operator_statement': statement});
 
   Future<void> disputeFlag(String drivingEventId, String statement) => _api.post('/disputes', body: {
         'subject': 'driving_flag',

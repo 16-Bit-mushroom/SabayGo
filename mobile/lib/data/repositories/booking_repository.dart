@@ -83,16 +83,23 @@ class BookingSummary {
   bool get isConfirmed => status == 'confirmed';
   bool get isCheckedIn => status == 'checked_in';
   bool get isBoarded => status == 'boarded';
-  bool get isCancelled => status == 'cancelled';
+  /// Cancelled, or on a trip the cooperative called off.
+  bool get isCancelled => status == 'cancelled' || tripCalledOff;
+
+  /// The cooperative voided the trip. The seat stays as it was on the
+  /// server (the system holds no money: the terminal office settles the
+  /// ticket), but it is no trip to take, so it lists under Cancelled
+  /// (30 Nov: a paid seat on a voided trip still said "Your seat is yours").
+  bool get tripCalledOff => tripStatus == 'cancelled';
   /// On a trip that has finished: arrived, or called off.
   bool get tripOver => tripStatus == 'completed' || tripStatus == 'cancelled';
 
   /// Standing or riding: the trip is the passenger's current one, with
   /// Track the van and the SOS, until the van arrives.
-  bool get isActive => isConfirmed || isCheckedIn || (isBoarded && !tripOver);
+  bool get isActive => !tripCalledOff && (isConfirmed || isCheckedIn || (isBoarded && !tripOver));
   bool get wasReleased => cancelReason == 'auto_release';
 
-  String get statusLabel => switch (status) {
+  String get statusLabel => tripCalledOff ? 'Trip cancelled' : switch (status) {
         'confirmed' || 'checked_in' => isPaid ? 'Paid' : 'Unpaid',
         'boarded' => tripOver ? 'Completed' : 'On board',
         'completed' => 'Completed',

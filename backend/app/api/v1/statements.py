@@ -61,6 +61,12 @@ class ShareOut(BaseModel):
     list_locked_at: dt.datetime | None
     overridden: bool
     remittance_id: str | None
+    # The rule its statement opened under (042), and on 'full_van' this
+    # trip's fixed 15 %: rate x seat capacity x full-route fare (1 Dec).
+    fee_basis: str | None
+    full_van_share: Decimal | None
+    full_route_fare: Decimal | None
+    seat_capacity: int
     # What the Cashier should receive now: the statement's undisputed
     # balance of terminal fees (this trip's 15 % and DCOTT ticket, the
     # day's parking if unpaid, and anything the van still owes today).
@@ -84,6 +90,7 @@ class StatementOut(BaseModel):
     operator_id: str
     service_date: dt.date
     rate_pct: Decimal
+    fee_basis: str              # 'fares' | 'full_van' (042)
     booked_income: Decimal
     walk_in_income: Decimal
     remittance_owed: Decimal
@@ -166,6 +173,11 @@ async def _share(session, trip: Trip, statement: Remittance | None) -> ShareOut:
         list_locked_at=trip.list_locked_at,
         overridden=trip.payment_override_by is not None,
         remittance_id=statement.remittance_id if statement else None,
+        fee_basis=statement.fee_basis if statement else None,
+        full_van_share=await money.trip_share(trip, statement) if statement else None,
+        full_route_fare=(await money.full_route_fare(trip.route_id, trip.service_date)
+                         if trip.route_id else None),
+        seat_capacity=trip.seat_capacity,
         amount_due=await money.due(statement) if statement else ZERO,
         disputed=await money.disputed(statement) if statement else ZERO,
         operator_share_owed=statement.operator_share_owed if statement else ZERO,
@@ -184,6 +196,7 @@ async def _statement(session, statement: Remittance) -> StatementOut:
         remittance_id=statement.remittance_id, van_id=statement.van_id,
         plate_number=van.plate_number, operator_id=statement.operator_id,
         service_date=statement.service_date, rate_pct=statement.rate_pct,
+        fee_basis=statement.fee_basis,
         booked_income=statement.booked_income, walk_in_income=statement.walk_in_income,
         remittance_owed=statement.remittance_owed,
         dcott_ticket_fee=statement.dcott_ticket_fee, dcott_fees=statement.dcott_fees,

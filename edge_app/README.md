@@ -92,6 +92,7 @@ entering the token by QR code.
 
 ```bash
 tools/export_models.sh      # YOLOv8n → assets/models/yolov8n_{320,416}.tflite
+                            #   and yolov8n_person_{320,416}.tflite
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -143,3 +144,11 @@ deployment), and a short Run after the reset confirms the figures.
 The person rule is `ai_service/inference.py`'s (conf 0.45, NMS IoU 0.50,
 best class must be person). The export was checked against the PyTorch
 model on Ultralytics' sample images: same counts at 320 and 416.
+
+`yolov8n_person_*` (30 Nov) is the same network with its class head cut
+to the person score (`ai_service/tools/person_only.py`): output
+[1, 5, A] instead of [1, 84, A], read by the same `Detector.kt`, which
+takes the class count from the output size. Its boxes and person scores
+are the COCO model's exactly; with no other class, "best class must be
+person" always holds. Benchmark lists both; counting still uses
+`Link.MODELS`. Results: `docs/benchmarks/person_only_2026-11-30.md`.

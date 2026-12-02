@@ -28,13 +28,11 @@ CurrentPassenger = Annotated[User, Depends(PASSENGER)]
 class SettingsOut(BaseModel):
     push_enabled: bool
     trip_updates: bool
-    tailored_schedules: bool
 
 
 class SettingsUpdate(BaseModel):
     push_enabled: bool | None = None
     trip_updates: bool | None = None
-    tailored_schedules: bool | None = None
 
 
 @router.get("/settings", response_model=SettingsOut)
@@ -52,8 +50,6 @@ async def update_settings(
         settings.push_enabled = payload.push_enabled
     if payload.trip_updates is not None:
         settings.trip_updates = payload.trip_updates
-    if payload.tailored_schedules is not None:
-        settings.tailored_schedules = payload.tailored_schedules
     await session.commit()
     return SettingsOut.model_validate(settings, from_attributes=True)
 

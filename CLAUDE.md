@@ -96,9 +96,11 @@ and the app: overbooking is the same seat reserved twice (never "double
 booking"); the reservation lock is why it cannot happen (never "seat
 lock"); the model draws bounding boxes (never "hitbox").
 
-**Capacity is 14 per trip.** Passengers board **only at the starting
+**Capacity is 14 per trip.** Bookings board **only at the starting
 terminal**, so every booking on a trip consumes leg 1 and the per-leg
-rows in `seat_inventory` already count per trip. Do not read the old
+rows in `seat_inventory` already count per trip. Since 1 Dec a van that
+has left may also stop on the road for people waving it down: they pay
+the driver, are never booked, and the camera alerts each one (below). Do not read the old
 claim that one space carries two paying passengers on one trip: it was
 true only while boarding at a middle stop was allowed, and it has not
 been since rev 603.
@@ -124,14 +126,8 @@ The **operator** is the van owner, who always drives: a row in
 
 ## Stack
 
-```
-db/           MySQL 8.0 in Docker, host port 3307. Migrations are truth.
-backend/      FastAPI, async SQLAlchemy 2.0, Clean Architecture
-ai_service/   YOLOv8 evaluation harness only (eval/); no server since 16 Oct
-edge_app/     native Kotlin, the in-van phone (benchmark first, then door events)
-mobile/       Flutter: passenger, Dispatcher
-operator_console/  Flutter Web: Terminal Manager, Cashier
-```
+`ai_service/` is the YOLOv8 evaluation harness only; it has had no server
+since 16 Oct.
 
 Package name is still `mobile_v2_uv_express` though the folder is
 `mobile/`. Renaming would touch every import; not worth it.
@@ -140,94 +136,14 @@ Package name is still `mobile_v2_uv_express` though the folder is
 
 ## Running it
 
-On a machine that is not set up yet, `./setup.sh` does the whole thing and
-`docs/SETUP.md` explains it. Everything below assumes it has been run.
-
-**`./run.sh` starts the whole system in one command** and is what the demo
-uses. It resolves this machine's LAN address once and hands the same
-address to every process — backend CORS, console, handset — because
-four hand-maintained copies of an IP address is what broke the last demo.
-
-```fish
-./run.sh                      # db + backend + console
-./run.sh --mobile             # also the passenger/Dispatcher app, on an attached device
-./run.sh --mobile --edge      # and the camera phone: edge app over USB, then it reports over Wi-Fi
-./run.sh --host 10.0.52.117   # force the address, when detection picks the wrong NIC
-./run.sh --soon               # rebuild demo data, trip departs in 20 min
-./run.sh --reset-db           # rebuild demo data; live trips dated from now
-./db/load-day1.sh             # instead of the demo: A2Z's Day 1 setup (@a2z.dev accounts)
-backend/venv/bin/python backend/scripts/seed_alpha.py   # then: ticket fares, TST-1023, more staff and passengers, 7 days of trips
-backend/venv/bin/python backend/scripts/seed_live_now.py  # then: two trips on the road now, an audit case, a review case; GPS + phone left running
-```
-
-`002_demo_dataset.sql` seeds three **live trips dated from the moment of
-the reset**, so reset shortly before a demo: `TRIP-A2Z-LIVE-BOARD`
-(boarding, the dev dispatcher@, passenger@ holds a ticket; its list is
-5),
-`TRIP-A2Z-LIVE-DEPART` (departed, a no-show) and
-`TRIP-A2Z-LIVE-SOON` (scheduled in 2 h, bookable). They are special trips
-(template `NULL`) because `uq_trip_instance` is (template, date).
-
-Ctrl-C stops everything it started; MySQL is left up. Each process logs to
-`logs/`, so grep the log, never stream it.
-
-The console is **built** (`flutter build web --release --pwa-strategy=none`)
-and served from `operator_console/build/web` by `operator_console/tool/serve_web.py`
-on port 3001 (it sends `Cache-Control: no-cache`, so a rebuild reaches every
-browser on its next load), not started with `flutter run`. On this machine `flutter run
--d chrome` finds no Chrome (only `/usr/bin/chromium`) and `-d web-server`
-opens the port but never accepts a connection. The build takes ~3.5 min
-and is skipped on later runs unless `lib/` or `pubspec.yaml` changed. No
-address is compiled in: the console dials port 8000 on the host its page
-came from, so a new network needs no rebuild (25 Nov). Run `./run.sh`
-once before a demo so the build is not on stage.
-
-The handset app (`--mobile`) is built with `flutter build apk --debug`,
-installed with `adb install -r` (keeps app data, so the Dispatcher stays
-signed in) and launched before the launcher reports "up". It is not left
-under `flutter run`: two of those at one phone queued on Flutter's
-startup lock, and stopping the launcher killed both mid-Gradle with
-nothing installed. An installed app outlives the launcher. When the
-venue's network changes, type the laptop's new address on the phone
-(Sign in > Server; `ServerAddress`) instead of rebuilding; the build's
-address is only the starting value.
-
-Piece by piece, when one component is being worked on:
-
-```fish
-# database
-docker compose up -d
-./db/reset-dev.sh              # clean state, trip departs tomorrow 05:30
-./db/reset-dev.sh --soon       # departs in 20 min, so check-in is testable
-
-# backend — 0.0.0.0, not localhost, or the phone cannot reach it
-cd backend && source venv/bin/activate.fish
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-
-# mobile, on a physical device over wireless adb
-cd mobile
-flutter run -d 192.168.1.2:5555 --dart-define=API_BASE_URL=http://192.168.1.8:8000/api/v1
-
-# operator console
-cd operator_console
-flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000/api/v1
-
-# The live map needs no key or extra flag -- OpenStreetMap tiles via
-# flutter_map. Internet access for the tiles is the only requirement.
-
-# tests
-cd backend && ./tests/integration/run_all_journeys.sh
-python tests/integration/test_concurrency.py --requests 50
-python scripts/tracking_simulator.py --trip TRIP-DEMO-00000001 --speed 30
-```
+`./run.sh` starts the whole system (db, backend and console) and is what the
+demo uses; on a machine not set up yet, run `./setup.sh` first
+(`docs/SETUP.md`). Its flags, the demo and Day 1 data, one component at a
+time, the console, handset and camera-phone builds, the live-trip seeds and
+the test commands are in the `run-sabaygo` skill (`.claude/skills/run-sabaygo/SKILL.md`).
 
 Dev accounts: `passenger@` `dispatcher@` `manager@` `cashier@sabaygo.dev`,
 password `sabaygo123`.
-
-Journey tests need the backend venv on `PATH` and `backend/.env`
-exported: `test_notifications.py` and the release sweep in
-`test_unpaid_release.sh` are run as plain `python` against the backend
-package.
 
 The shell is **fish**. `set VAR (cmd)` not `VAR=$(cmd)`; no heredocs —
 wrap them in `bash -c '...'`.
@@ -287,6 +203,27 @@ blocked until the 15 %, the ticket and the parking are recorded; the
 operator's share is recorded beside them and blocks nothing
 (`application/finance/statement.py`).
 
+**The 15 % is on a full van (the owner, 1 Dec).** A route trip's 15 % is
+rate × seat capacity (14) × the **full-route fare** (first stop to last,
+through `FareRepository`), owed once the trip has a van, whoever boards:
+Ecoland–Cotabato at its ₱363 fare is ₱762.30. It is also the most the operator
+pays. Passengers are income only (their fare lines carry no share), so a
+seat added after the payment reopens nothing. **Disputes are for driving
+flags only** (the owner, 1 Dec): no fare line can be disputed, a rental's
+included, since its fee is agreed up front; fare-line disputes recorded
+before then keep their records and decisions. A rental keeps 15 %
+of its fee. The rule is the `fee_basis` setting (`full_van` or `fares`),
+kept on each statement when it opens; statements before 1 Dec are
+`fares` (migration 042). The old scripts pin `fares`;
+`test_full_van_fee.sh` covers the new rule.
+
+**Who sees the vans (1 Dec).** Only the Terminal Manager (and admin) sees
+every van: the console's Overview map is manager-only and the Cashier's
+Van Status Board carries no position. Every signed-in passenger sees the
+vans on the road, with seats left from a live door camera or "unknown"
+(`GET /tracking/road`, `application/tracking/road.py`), and a seat
+holder still sees their own trip's van and trail (`tracking/access.py`).
+
 **Policy values are snapshotted onto each trip at generation.** Changing a
 policy must not alter terms a passenger already booked under. A trip is
 read for the values it was generated with, never the live row.
@@ -337,19 +274,23 @@ conductor appeared to be stealing.
 - Every booking has a fixed space. Terminal-based dispatch, not hail-and-ride.
 - Fares come from a pairwise terminal matrix per LTFRB approval. Not
   distance-based, not dynamic.
-- Boarding is at the **starting terminal, before departure**, and the
-  only exception is the home pickup of a disabled or elderly passenger.
+- A **booking** boards at the **starting terminal, before departure**,
+  and the only exception is the home pickup of a disabled or elderly
+  passenger. People waving a van down on the road after it has left
+  (1 Dec) are not bookings: they pay the driver.
 - **Cash only.** The system holds and moves no money. It records which
   seats the Dispatcher marked as paid, and the amounts handed to the
   Cashier and to the operator. No refunds, and no reschedule — an unpaid
   reservation is cancelled and booked again instead.
-- A **roadside pickup after the van leaves the terminal zone is neither
-  flagged nor priced**. It is a disclosed limitation of the study, not an
-  oversight: the camera's count sets no fare anywhere, so pricing one
-  here would be the fabrication the whole design refuses. *(This replaces
-  the rev 468 rule that a roadside pickup was recorded from the previous
-  terminal with a conductor-set fare, and the 13 Oct rule that priced it
-  from the nearest stop.)*
+- A **roadside pickup after the van leaves is alerted, never priced**
+  (1 Dec). The 15 % already paid a full van, so the fare is the driver's;
+  each boarding the camera sees after departure alerts the Terminal
+  Manager with its place and the count (`edge/capacity.py`, migration
+  043). The camera's count still sets no fare anywhere. *(This replaces
+  the rule until 1 Dec that a roadside pickup was neither flagged nor
+  priced, the rev 468 rule that recorded it from the previous terminal
+  with a conductor-set fare, and the 13 Oct rule that priced it from the
+  nearest stop.)*
 
 Changing any of these is a schema migration, not a config change.
 
@@ -411,13 +352,7 @@ numbers, seat-hold expiry in `seat_repository.py`, or a release build.
 ## Open questions for the cooperative
 
 `docs/QUESTIONS_FOR_COOPERATIVE.md` (updated 18 Oct): hand that one over,
-printable in English, Tagalog and Bisaya. Part A is four questions for any
-dispatcher; Part B is eleven for the Terminal Manager or office, covering the
-settings that ship unset (`depart_zone_radius_m`, `home_pickup_max_route_m`,
-`special_trip_speed_kmh`, stretch speed limits) and the brief's §4.6 open
-points, and what A2Z checks before validating a record (Q15); then the
-documents (routes, fares, timetable, vans, Dispatchers).
-Its last paragraph maps each answer to the setting it fills.
+printable in English, Tagalog and Bisaya.
 
 ---
 

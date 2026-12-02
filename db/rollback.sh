@@ -8,6 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; source .env; set +a
+# The scratch database, as in apply.sh: SABAYGO_DB=sabaygo_t ./db/rollback.sh ...
+MYSQL_DATABASE="${SABAYGO_DB:-$MYSQL_DATABASE}"
 
 version="${1:?usage: db/rollback.sh <migration version, e.g. 017_dispatcher_terminal_staff_operators>}"
 down="db/migrations/down/${version}.sql"

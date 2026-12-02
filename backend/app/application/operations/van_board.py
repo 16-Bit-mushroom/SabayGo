@@ -119,6 +119,20 @@ async def door_camera(session: AsyncSession, van_id: str | None) -> tuple[str, d
     return "live", seen
 
 
+async def door_count(session: AsyncSession, trip: Trip) -> tuple[int | None, str]:
+    """The number aboard by the door camera, and the camera's state. None
+    without a count: never an invented 0."""
+    camera, _ = await door_camera(session, trip.van_id)
+    events = list((await session.execute(
+        select(PassengerEvent).where(PassengerEvent.trip_id == trip.trip_id)
+        .order_by(PassengerEvent.event_at)
+    )).scalars().all())
+    if events:
+        return aboard_after(events, crew=1 if trip.crew_aboard else 0)[-1][1], camera
+    # A camera watching the door that has seen nobody board: a real 0.
+    return (0 if camera == "live" else None), camera
+
+
 class VanBoard:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -176,15 +190,7 @@ class VanBoard:
         """The door camera, the count it keeps and the open driving flags of
         a trip under way."""
         row.camera, row.camera_seen_at = await door_camera(self.session, row.van_id)
-        events = list((await self.session.execute(
-            select(PassengerEvent).where(PassengerEvent.trip_id == trip.trip_id)
-            .order_by(PassengerEvent.event_at)
-        )).scalars().all())
-        if events:
-            row.aboard = aboard_after(events, crew=1 if trip.crew_aboard else 0)[-1][1]
-        elif row.camera == "live":
-            # A camera watching the door that has seen nobody board: a real 0.
-            row.aboard = 0
+        row.aboard, _ = await door_count(self.session, trip)
         row.open_flags = await self.session.scalar(
             select(func.count()).select_from(DrivingEvent)
             .where(DrivingEvent.trip_id == trip.trip_id, DrivingEvent.review_status == "open",

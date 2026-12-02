@@ -374,5 +374,32 @@ assert d['report_count_window'] >= 0 and isinstance(d['history'], list)
 for P in A C D; do eval "code POST /devices/\$ID$P/return '{}' \"\$CT\" >/dev/null"; done
 zone "" ""
 
+hdr "11. A phone goes out with a trip, not a van and a Dispatcher of its own (28 Nov)"
+# The console asked for a van and a Dispatcher apart from the trip, and a
+# phone went out with one Dispatcher on a van whose trip was another's.
+# Now the trip is picked; its van and its Dispatcher come with it.
+code POST /devices '{"device_model":"trip check phone"}' "$OT" >/dev/null; IDE=$(field device_id)
+TX=$(sql "SELECT t.trip_id FROM trips t WHERE t.van_id IS NOT NULL AND t.dispatcher_id IS NOT NULL
+          AND t.status NOT IN ('cancelled','completed') AND NOT EXISTS (SELECT 1 FROM device_checkouts c
+          WHERE c.van_id = t.van_id AND c.returned_at IS NULL) ORDER BY t.departure_datetime LIMIT 1")
+TXV=$(sql "SELECT van_id FROM trips WHERE trip_id = '$TX'"); TXD=$(sql "SELECT dispatcher_id FROM trips WHERE trip_id = '$TX'")
+is "$(code POST /devices/$IDE/checkout '{}' "$CT")" 422 "neither a trip nor a van and a Dispatcher: refused"
+NOVAN=$(sql "SELECT trip_id FROM trips WHERE van_id IS NULL AND status = 'scheduled' LIMIT 1")
+if [ -n "$NOVAN" ]; then
+  is "$(code POST /devices/$IDE/checkout "{\"trip_id\":\"$NOVAN\"}" "$CT")" 409 "a trip with no van yet: refused"
+  field detail | grep -q "van and a Dispatcher" && ok "  and says to give it one on Trips first" || bad "detail: $(field detail)"
+fi
+is "$(code POST /devices/$IDE/checkout "{\"trip_id\":\"$TX\"}" "$CT")" 200 "checked out with a trip"
+code GET /devices "" "$OT" >/dev/null
+python3 -c "
+import json; d = {x['device_id']: x for x in json.load(open('/tmp/resp.json'))}['$IDE']
+c = d['checkout']; assert c['van_id'] == '$TXV' and c['dispatcher_id'] == '$TXD', c
+" && ok "  its van and its Dispatcher are the trip's" || bad "the check-out does not match the trip"
+python3 -c "
+import json; d = {x['device_id']: x for x in json.load(open('/tmp/resp.json'))}['$IDE']
+f = d['counting_for']; assert f and f['trip_id'] and f['label'] and f['status'], f
+" && ok "  and the phone says which trip its counts go to" || bad "no counting_for on the phone"
+code POST /devices/$IDE/return '{}' "$CT" >/dev/null
+
 printf '\n%d passed, %d failed\n' "$PASS_N" "$FAIL_N"
 [ "$FAIL_N" -eq 0 ]

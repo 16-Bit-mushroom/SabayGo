@@ -26,7 +26,6 @@ from app.domain.enums import BookingStatus, BookingType, PaymentStatus
 from app.domain.value_objects import Segment
 
 _ACTIVE = {
-    BookingStatus.PENDING,
     BookingStatus.CONFIRMED,
     BookingStatus.CHECKED_IN,
 }

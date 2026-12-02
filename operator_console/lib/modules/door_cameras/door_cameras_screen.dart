@@ -232,7 +232,9 @@ class _CameraCardState extends State<_CameraCard> {
               Text(
                 p.checkout == null
                     ? 'In the office'
-                    : 'With ${p.checkout!.dispatcherName}'
+                    // Not the Dispatcher who took it out (28 Nov): the trip
+                    // line below says which trip it counts for.
+                    : 'Out with the van'
                         '${last == null ? '' : ' · last heard from ${_ago(last)}'}',
                 style: text.bodySmall,
                 overflow: TextOverflow.ellipsis,

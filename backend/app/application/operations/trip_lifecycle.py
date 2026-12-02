@@ -507,7 +507,7 @@ class TripLifecycle:
                 Booking.booking_type == BookingType.APP.value,
                 Booking.passenger_user_id.is_not(None),
                 Booking.status.in_([
-                    BookingStatus.PENDING.value, BookingStatus.CONFIRMED.value,
+                    BookingStatus.CONFIRMED.value,
                     BookingStatus.CHECKED_IN.value, BookingStatus.BOARDED.value,
                 ]),
             )

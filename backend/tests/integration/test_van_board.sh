@@ -46,8 +46,8 @@ async def m():
 asyncio.run(m())" "$1")
 }
 # van PLATE KEYS -> the board's row for that van, the keys joined by '/'
-van() {
-  code GET /fleet/vans/board "" "$CT" >/dev/null
+van() {  # PLATE FIELDS [TOKEN]: the Cashier's board unless a token is given
+  code GET /fleet/vans/board "" "${3:-$CT}" >/dev/null
   python3 -c "
 import json, sys
 row = next(v for v in json.load(open('/tmp/vb.json')) if v['plate_number'] == sys.argv[1])
@@ -112,8 +112,10 @@ is "$(edge /edge/events "$EV")" 200 "it counts three boardings and one alighting
 NOW=$(date '+%Y-%m-%dT%H:%M:%S')
 is "$(edge /edge/fixes "{\"fixes\":[{\"recorded_at\":\"$NOW\",\"latitude\":7.1,\"longitude\":125.6,\"speed_kph\":40}]}")" 200 \
    "and sends a GPS reading"
-is "$(van "$DEP_VAN" aboard,latitude,longitude,position_stale)" "2/7.1/125.6/False" \
-   "the board shows 2 aboard and the van's last position"
+is "$(van "$DEP_VAN" aboard,latitude,longitude,position_stale "$OT")" "2/7.1/125.6/False" \
+   "the Terminal Manager's board shows 2 aboard and the van's last position"
+is "$(van "$DEP_VAN" aboard,latitude,longitude,nearest_stop_name)" "2/None/None/None" \
+   "the Cashier's shows the count but not where the van is (1 Dec: the Terminal Manager's alone)"
 is "$(edge /edge/heartbeats "$(HB 0 1)")" 200 "a later report: the lens is covered"
 is "$(van "$DEP_VAN" camera,aboard)" "lens_blocked/2" "the board says so, and keeps the count it had"
 

@@ -21,7 +21,6 @@ class AppNotification {
   final bool isRead;
   final DateTime createdAt;
 
-  bool get isVarianceAlert => type == 'variance_alert';
   bool get isSosAlert => type == 'sos_alert';
   /// A trip-lifecycle alert (rev 468): assignment by the Cashier, an
   /// unconfirmed or missing start, an unaudited trip, an expired licence.

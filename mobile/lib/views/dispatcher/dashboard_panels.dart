@@ -463,23 +463,14 @@ class RentalPanel extends StatelessWidget {
 
 // ---------------------------------------------------------- terminal fees
 /// What the Dispatcher hands over before Start (brief rev 721, 2.1): the
-/// terminal fees to the Cashier (A2Z's 15 % of each line below, the DCOTT
-/// ticket, the day's parking when unpaid) and the operator's share to the
-/// operator. The operator's dispute of a line is recorded here, until the
-/// payment.
+/// terminal fees to the Cashier (A2Z's 15 % -- of a full van since 1 Dec,
+/// the seats times the full-route fare -- the DCOTT ticket, the day's
+/// parking when unpaid) and the operator's share to the operator. The fares
+/// on the list are the operator's income; a fare line is not disputed.
 class SharePanel extends StatelessWidget {
-  const SharePanel({
-    super.key,
-    required this.share,
-    required this.disputedLines,
-    required this.busy,
-    required this.onDispute,
-  });
+  const SharePanel({super.key, required this.share});
 
   final TripShare share;
-  final Set<String> disputedLines;
-  final bool busy;
-  final ValueChanged<ShareLine> onDispute;
 
   @override
   Widget build(BuildContext context) {
@@ -510,10 +501,14 @@ class SharePanel extends StatelessWidget {
                       style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, fontFeatures: _tabular),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    const Text(
-                      'A2Z\'s 15 % of the fares below, the DCOTT ticket, and the day\'s parking if not yet paid. '
-                      'Start waits for it.',
-                      style: TextStyle(color: AppColors.textPrimary, fontSize: 13, height: 1.35),
+                    Text(
+                      s.fullVanShare != null
+                          ? 'A2Z\'s 15 % of a full van (${s.seatCapacity} seats × '
+                              '${_peso.format(s.fullRouteFare ?? 0)}: ${_peso.format(s.fullVanShare!)}), the DCOTT '
+                              'ticket, and the day\'s parking if not yet paid. Start waits for it.'
+                          : 'A2Z\'s 15 % of the fares below, the DCOTT ticket, and the day\'s parking if not yet '
+                              'paid. Start waits for it.',
+                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, height: 1.35),
                     ),
                   ],
                 )
@@ -565,20 +560,15 @@ class SharePanel extends StatelessWidget {
                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, fontFeatures: _tabular),
               ),
               Text(
-                'A2Z\'s share ${_peso.format(l.share)}',
+                // On a full van the 15 % is the trip's, not the line's.
+                l.share > 0
+                    ? 'A2Z\'s share ${_peso.format(l.share)}'
+                    : 'Fares ${_peso.format(l.fare * l.count)}: the operator\'s income',
                 style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5, fontFeatures: _tabular),
               ),
             ],
           ),
         ),
-        const SizedBox(width: AppSpacing.sm),
-        disputedLines.contains(l.lineId)
-            ? const StatusChip('DISPUTED', tone: StatusTone.warning)
-            : TextButton(
-                onPressed: busy ? null : () => onDispute(l),
-                style: TextButton.styleFrom(minimumSize: const Size(0, AppSizing.minTouchTarget)),
-                child: const Text('Dispute'),
-              ),
       ],
     ),
   );

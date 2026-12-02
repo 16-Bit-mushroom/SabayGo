@@ -46,6 +46,7 @@ class TripLifecyclePanel extends StatelessWidget {
   final bool bare;
 
   static final _time = DateFormat.jm();
+  static final _day = DateFormat('d MMM, h:mm a');
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +96,8 @@ class TripLifecyclePanel extends StatelessWidget {
         (Icons.money_off, 'Left before the terminal fees were recorded. They stay on the van\'s balance, '
             'and the van\'s next assignment waits until the Cashier records them.', AppColors.danger)
       else if (t.paymentStatus == 'overridden')
-        (Icons.lock_open, 'Payment block lifted by the Terminal Manager', AppColors.warning)
+        (Icons.lock_open, 'Terminal fees not recorded yet. The Terminal Manager let it go first; '
+            'the fees stay on the van\'s balance until the Cashier records them.', AppColors.warning)
       else if (t.paymentStatus == 'paid')
         (Icons.paid_outlined, 'Terminal fees recorded. The passenger list is locked: a cash passenger '
             'added now is a top-up.', null)
@@ -109,6 +111,10 @@ class TripLifecyclePanel extends StatelessWidget {
       else if (t.phoneSilent == false)
         (Icons.phone_android, 'Phone reporting: last at ${_time.format(t.phoneLastReportAt!)}'
             '${t.phoneBatteryPct != null ? ', battery ${t.phoneBatteryPct} %' : ''}', null),
+      // The override stays on record after the fees are paid (30 Nov).
+      if (t.wasOverridden)
+        (Icons.lock_open, 'Let go before its fees by ${t.overrideByName ?? 'the Terminal Manager'}, '
+            '${_day.format(t.overrideAt!)}${t.overrideNote == null ? '' : ': "${t.overrideNote}"'}', null),
       if (t.changeNote != null) (Icons.edit_note, t.changeNote!, null),
     ];
 

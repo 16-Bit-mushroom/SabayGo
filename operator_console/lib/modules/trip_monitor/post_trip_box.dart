@@ -6,6 +6,7 @@ import '../../core/design/components/components.dart';
 import '../../core/design/tokens.dart';
 import '../../data/repositories/dispatch_repository.dart';
 import '../../data/repositories/fleet_repository.dart';
+import '../../data/repositories/policy_repository.dart';
 
 /// Opens **Post a trip** in a window (12 Nov: the owner wanted a button on
 /// the Trips page, not the whole form across it). [onPosted] runs after a
@@ -55,11 +56,47 @@ class _PostTripBoxState extends State<PostTripBox> {
       .listRoutes()
       .then((all) => all.where((r) => r.isActive).toList());
   String? _routeId;
-  bool _tomorrow = false;
+  // The day it leaves, from a calendar that starts today (30 Nov: it was
+  // Today or Tomorrow only). A past day cannot be picked.
+  DateTime _day = DateUtils.dateOnly(DateTime.now());
   late TimeOfDay _time = _suggested();
   String? _vanId;
   String? _dispatcherId;
   bool _busy = false;
+  // How far ahead passengers can book (advance_booking_open_days): a trip
+  // further out is posted now and opens for booking later. Null until read,
+  // or when it cannot be.
+  int? _openDays;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<PolicyRepository>().list().then((all) {
+      final v = all.where((p) => p.policyKey == 'advance_booking_open_days').firstOrNull;
+      final days = int.tryParse(v?.policyValue ?? '');
+      if (mounted && days != null) setState(() => _openDays = days);
+    }, onError: (_) {});
+  }
+
+  static DateTime get _today => DateUtils.dateOnly(DateTime.now());
+
+  /// "Wed 9 Dec", with the year when it is not this year's.
+  static String _date(DateTime d) =>
+      DateFormat(d.year == _today.year ? 'EEE d MMM' : 'EEE d MMM yyyy').format(d);
+
+  /// The day in a sentence: today, tomorrow, or on Wed 9 Dec.
+  String get _dayWord {
+    if (DateUtils.isSameDay(_day, _today)) return 'today';
+    if (DateUtils.isSameDay(_day, _today.add(const Duration(days: 1)))) return 'tomorrow';
+    return 'on ${_date(_day)}';
+  }
+
+  /// The day passengers can start booking it, when that is after today.
+  DateTime? get _opensOn {
+    final days = _openDays;
+    if (days == null || _day.difference(_today).inDays <= days) return null;
+    return _day.subtract(Duration(days: days));
+  }
 
   /// The next half hour, an hour from now: a time the server will accept.
   static TimeOfDay _suggested() {
@@ -69,17 +106,14 @@ class _PostTripBoxState extends State<PostTripBox> {
     return TimeOfDay(hour: hour, minute: half);
   }
 
-  DateTime get _departure {
-    final d = DateUtils.dateOnly(DateTime.now()).add(Duration(days: _tomorrow ? 1 : 0));
-    return DateTime(d.year, d.month, d.day, _time.hour, _time.minute);
-  }
+  DateTime get _departure => DateTime(_day.year, _day.month, _day.day, _time.hour, _time.minute);
 
   Future<void> _post(String routeId) async {
     final when = _departure;
     final label = DateFormat.jm().format(when);
     if (!when.isAfter(DateTime.now())) {
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$label today has passed. Pick a later time, or tomorrow.')));
+          SnackBar(content: Text('$label today has passed. Pick a later time or another day.')));
       return;
     }
     setState(() => _busy = true);
@@ -88,7 +122,9 @@ class _PostTripBoxState extends State<PostTripBox> {
       () => context
           .read<DispatchRepository>()
           .postTrip(routeId: routeId, departure: when, vanId: _vanId, dispatcherId: _dispatcherId),
-      'Posted. Passengers can book the $label trip ${_tomorrow ? 'tomorrow' : 'today'} now.',
+      _opensOn == null
+          ? 'Posted. Passengers can book the $label trip $_dayWord now.'
+          : 'Posted. Passengers can book the $label trip $_dayWord from ${_date(_opensOn!)}.',
     );
     if (!mounted) return;
     setState(() {
@@ -107,6 +143,17 @@ class _PostTripBoxState extends State<PostTripBox> {
   /// after the click.
   bool get _passed => !_departure.isAfter(DateTime.now());
 
+  Future<void> _pickDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day.isBefore(_today) ? _today : _day,
+      firstDate: _today,
+      lastDate: _today.add(const Duration(days: 365)),
+      helpText: 'Day the trip leaves',
+    );
+    if (picked != null) setState(() => _day = DateUtils.dateOnly(picked));
+  }
+
   Future<void> _pickTime() async {
     final picked = await showTimePicker(context: context, initialTime: _time);
     if (picked != null) setState(() => _time = picked);
@@ -123,15 +170,17 @@ class _PostTripBoxState extends State<PostTripBox> {
         );
 
   Widget _dayField() {
-    final f = DateFormat('EEE d MMM');
-    return FieldSelect<bool>(
+    final label = switch (_dayWord) {
+      'today' => 'Today, ${_date(_day)}',
+      'tomorrow' => 'Tomorrow, ${_date(_day)}',
+      _ => _date(_day),
+    };
+    return FieldBox(
       icon: Icons.calendar_today_outlined,
-      value: _tomorrow,
-      items: [
-        (false, 'Today, ${f.format(DateTime.now())}'),
-        (true, 'Tomorrow, ${f.format(DateTime.now().add(const Duration(days: 1)))}'),
-      ],
-      onChanged: (v) => setState(() => _tomorrow = v ?? false),
+      chevron: true,
+      onTap: _pickDay,
+      semanticLabel: 'Leaves $label. Change the day',
+      child: Text(label),
     );
   }
 
@@ -163,8 +212,10 @@ class _PostTripBoxState extends State<PostTripBox> {
     final why = routeId == null
         ? 'Choose a route first.'
         : _passed
-            ? '$label today has passed. Pick a later time, or Tomorrow.'
-            : 'Opens booking for the $label trip ${_tomorrow ? 'tomorrow' : 'today'}.';
+            ? '$label today has passed. Pick a later time or another day.'
+            : _opensOn == null
+                ? 'Opens booking for the $label trip $_dayWord.'
+                : 'Posts the $label trip $_dayWord; booking opens ${_date(_opensOn!)}.';
     return Tooltip(
       message: why,
       child: FilledButton.icon(
@@ -189,7 +240,7 @@ class _PostTripBoxState extends State<PostTripBox> {
         const Icon(Icons.error_outline, size: 16, color: AppColors.danger),
         const SizedBox(width: AppSpacing.xs),
         Expanded(
-          child: Text('$time today has passed: nobody could catch it. Pick a later time, press + Next slot, or choose Tomorrow.',
+          child: Text('$time today has passed: nobody could catch it. Pick a later time, press + Next slot, or pick another day.',
               style: text.bodySmall?.copyWith(color: AppColors.danger, fontWeight: FontWeight.w600)),
         ),
       ]);
@@ -205,9 +256,16 @@ class _PostTripBoxState extends State<PostTripBox> {
           TextSpan(style: text.bodySmall, children: [
             const TextSpan(text: 'Passengers will see  '),
             TextSpan(
-                text: '$route · ${_tomorrow ? 'tomorrow' : 'today'} $time',
+                text: '$route · $_dayWord $time',
                 style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
             TextSpan(text: '   ·   van ${van ?? 'at its turn'}   ·   Dispatcher ${who ?? 'later'}'),
+            if (_opensOn case final opens?) ...[
+              const TextSpan(text: '\nBooking opens  '),
+              TextSpan(
+                  text: _date(opens),
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              TextSpan(text: ': passengers book up to $_openDays days ahead.'),
+            ],
           ]),
         ),
       ),
@@ -249,7 +307,11 @@ class _PostTripBoxState extends State<PostTripBox> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Post a trip', style: text.titleLarge),
-                  Text('Passengers can book it in the app as soon as you post it.', style: text.bodySmall),
+                  Text(
+                      _openDays == null
+                          ? 'Passengers can book it in the app once it is posted.'
+                          : 'Passengers can book it in the app up to $_openDays days before it leaves.',
+                      style: text.bodySmall),
                 ]),
               ),
               IconButton(
@@ -275,7 +337,7 @@ class _PostTripBoxState extends State<PostTripBox> {
                 Expanded(
                   child: field(
                       FieldLabel('Leaves at', link: '+ Next slot', onLink: () => setState(() {
-                        _tomorrow = false;
+                        _day = _today;
                         _time = _suggested();
                       })),
                       _timeField()),

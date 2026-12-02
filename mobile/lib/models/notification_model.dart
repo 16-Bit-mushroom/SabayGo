@@ -1,27 +1,16 @@
-/// Mirrors the `notifications.type` ENUM in migration 006. The three
-/// members without a server value (tripCanceled, vanDeparted, policyUpdate)
-/// predate the schema; they are kept so existing UI branches compile and
-/// map from `trip_update` / `terminal_policy` where the server uses those.
+/// The notification types a passenger can receive. Anything else the
+/// server sends shows as a plain notice (044 removed the types nothing
+/// sent: tailored schedules, terminal policy, the old count check and fee
+/// reminders).
 enum NotificationType {
-  tailoredTrip,      // tailored_schedule
-  tripCanceled,      // (client-only, legacy)
-  vanDeparted,       // (client-only, legacy)
   tripUpdate,        // trip_update
-  policyUpdate,      // (client-only, legacy)
-  terminalPolicy,    // terminal_policy
   systemAlert,       // system_alert
-  varianceAlert,     // variance_alert -- YOLOv8 headcount differs from manifest
-  unremittedFare,    // unremitted_fare
   departureReminder, // departure_reminder
   scheduleChange,    // schedule_change
   sosAlert;          // sos_alert -- an emergency raised from a handset
 
   static NotificationType fromServer(String value) => switch (value) {
-        'tailored_schedule' => NotificationType.tailoredTrip,
         'trip_update' => NotificationType.tripUpdate,
-        'terminal_policy' => NotificationType.terminalPolicy,
-        'variance_alert' => NotificationType.varianceAlert,
-        'unremitted_fare' => NotificationType.unremittedFare,
         'departure_reminder' => NotificationType.departureReminder,
         'schedule_change' => NotificationType.scheduleChange,
         'sos_alert' => NotificationType.sosAlert,

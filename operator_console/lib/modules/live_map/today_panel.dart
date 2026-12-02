@@ -402,7 +402,7 @@ class _FeesToday extends StatelessWidget {
           const SizedBox(width: AppSpacing.xs),
           if (s != null)
             InfoTip(
-                'Made of: A2Z\'s 15 % of the fares ${peso.format(share)}, DCOTT tickets (₱75 a trip) '
+                'Made of: A2Z\'s 15 % ${peso.format(share)}, DCOTT tickets (₱75 a trip) '
                 '${peso.format(dcott)}, parking (₱50 a van a day) ${peso.format(parking)}.',
                 size: 16),
           const Spacer(),

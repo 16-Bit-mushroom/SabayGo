@@ -28,16 +28,18 @@ from sqlalchemy import case, func, select
 
 from app.api.v1.deps import MANAGER, OFFICE, CurrentUser, SessionDep
 from app.core.db import commit_or_conflict
-from app.core.exceptions import ConflictError, NotFoundError
+from app.application.edge.ledger import trip_for
+from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.core.security import new_device_token
 from app.core.timezone import now
-from app.domain.enums import Role
+from app.domain.enums import Role, TripStatus
 from app.infrastructure.models import (
     Booking,
     DeviceCheckout,
     DeviceHeartbeat,
     EdgeDevice,
     PassengerEvent,
+    Route,
     StaffProfile,
     Trip,
     User,
@@ -59,8 +61,14 @@ class DeviceIn(BaseModel):
 
 
 class CheckoutIn(BaseModel):
-    van_id: str
-    dispatcher_id: str
+    """The trip the phone goes with: its van and its Dispatcher come from
+    the trip, so the two can never disagree with it (28 Nov; the console
+    used to ask for a van and a Dispatcher of its own, and a phone went out
+    with Liza on a van whose trip was Nonoy's). `van_id` and
+    `dispatcher_id` stay for scripts and the journey tests."""
+    trip_id: str | None = None
+    van_id: str | None = None
+    dispatcher_id: str | None = None
 
 
 class ReturnIn(BaseModel):
@@ -76,6 +84,18 @@ class CheckoutOut(BaseModel):
     dispatcher_name: str
     checked_out_by: str
     checked_out_at: dt.datetime
+
+
+class CountingForOut(BaseModel):
+    """The trip a checked-out phone's door events go to now: the van's
+    running trip, else its next assigned one (`ledger.trip_for`). None
+    while the van has no trip; its events wait for one."""
+    trip_id: str
+    departure_datetime: dt.datetime
+    label: str
+    status: str
+    dispatcher_id: str | None
+    dispatcher_name: str | None
 
 
 class DeviceOut(BaseModel):
@@ -94,6 +114,8 @@ class DeviceOut(BaseModel):
     # No report within heartbeat_gap_seconds, or none ever.
     silent: bool
     checkout: CheckoutOut | None
+    # The trip its door events go to now, by the ledger's own rule.
+    counting_for: CountingForOut | None = None
 
 
 class DeviceWithToken(DeviceOut):
@@ -133,14 +155,30 @@ async def _out(session, devices: list[EdgeDevice]) -> list[DeviceOut]:
     )
     checkouts = await _open_checkouts(session, [d.device_id for d in devices])
     at = _now()
+    counting: dict[str, CountingForOut] = {}
+    for device_id, c in checkouts.items():
+        trip = await trip_for(session, c.van_id, at)
+        if trip is not None:
+            counting[device_id] = await _counting_for(session, trip)
     return [
         DeviceOut(
             **{c: getattr(d, c) for c in DeviceOut.model_fields if hasattr(EdgeDevice, c)},
             silent=d.last_heartbeat_at is None or at - d.last_heartbeat_at > gap,
             checkout=checkouts.get(d.device_id),
+            counting_for=counting.get(d.device_id),
         )
         for d in devices
     ]
+
+
+async def _counting_for(session, trip: Trip) -> CountingForOut:
+    label = trip.trip_label or (await session.get(Route, trip.route_id)).route_name
+    who = await session.get(StaffProfile, trip.dispatcher_id) if trip.dispatcher_id else None
+    return CountingForOut(
+        trip_id=trip.trip_id, departure_datetime=trip.departure_datetime, label=label,
+        status=trip.status, dispatcher_id=trip.dispatcher_id,
+        dispatcher_name=f"{who.first_name} {who.last_name}" if who else None,
+    )
 
 
 async def _device(session, device_id: str) -> EdgeDevice:
@@ -198,16 +236,30 @@ async def reissue_token(device_id: str, session: SessionDep) -> DeviceWithToken:
 async def check_out(
     device_id: str, payload: CheckoutIn, session: SessionDep, user: CurrentUser
 ) -> CheckoutResult:
-    """Record a phone leaving the office with a Dispatcher for a van."""
+    """Record a phone leaving the office with a trip's van and Dispatcher."""
     device = await _device(session, device_id)
     if device.status == "retired":
         raise ConflictError("This phone is retired.")
     if device.status == "checked_out":
         raise ConflictError("This phone is already out. Record its return first.")
-    van = await session.get(Van, payload.van_id)
+    van_id, dispatcher_id = payload.van_id, payload.dispatcher_id
+    if payload.trip_id:
+        trip = await session.get(Trip, payload.trip_id)
+        if trip is None:
+            raise NotFoundError("Trip not found.")
+        if trip.status in (TripStatus.CANCELLED.value, TripStatus.COMPLETED.value):
+            raise ConflictError("That trip has ended or was voided. Pick another.")
+        if trip.van_id is None or trip.dispatcher_id is None:
+            raise ConflictError(
+                "Give the trip a van and a Dispatcher on Trips first: the phone goes with them."
+            )
+        van_id, dispatcher_id = trip.van_id, trip.dispatcher_id
+    elif not (van_id and dispatcher_id):
+        raise InvalidInputError("Pick the trip the phone goes with.")
+    van = await session.get(Van, van_id)
     if van is None:
         raise NotFoundError("Van not found.")
-    dispatcher = await session.get(User, payload.dispatcher_id)
+    dispatcher = await session.get(User, dispatcher_id)
     if dispatcher is None or dispatcher.role != Role.DISPATCHER.value:
         raise NotFoundError("Dispatcher not found.")
     if dispatcher.account_status != "active":

@@ -15,7 +15,13 @@ mark themselves crew. Before and after departure alike.
              completes the trip, dated by that alighting, as the
              Dispatcher's Arrived does; the phone then pauses.
 
-Neither prices anything: the remittance comes from the passenger list.
+  road       after departure, each boarding alerts the Terminal Manager
+             once, with its time, the general place and the number aboard
+             (1 Dec 2026): the driver may fill on the road the seats the
+             full-van 15 % paid for (`finance/statement.py`), and the
+             camera's count is the check on him.
+
+None prices anything: the 15 % is fixed at the terminal.
 """
 
 from __future__ import annotations
@@ -58,30 +64,62 @@ class Ride:
         if not events:
             return
         counted = aboard_after(events, crew=1 if trip.crew_aboard else 0)
+        departed = trip.departed_at
+        if departed is not None and departed.tzinfo is not None:
+            departed = departed.astimezone(app_tz.APP_TZ).replace(tzinfo=None)
         above = False
         for e, aboard in counted:
             if aboard > trip.seat_capacity and not above:
                 await self._alert(trip, e, aboard)
             above = aboard > trip.seat_capacity
+            # 1 Dec 2026: a boarding on the road is the driver filling seats
+            # the full-van 15 % already paid for -- alerted, never priced.
+            if departed is not None and e.event_type == "board" and e.event_at >= departed:
+                await self._road_pickup(trip, e, aboard)
 
         last, aboard = counted[-1]
-        departed = trip.departed_at
-        if departed is not None and departed.tzinfo is not None:
-            departed = departed.astimezone(app_tz.APP_TZ).replace(tzinfo=None)
         if (trip.status == TripStatus.DEPARTED.value and departed is not None
                 and last.event_type == "alight" and last.event_at >= departed
                 and aboard == 0):
             await TripLifecycle(self.session).arrive(trip.trip_id, at=last.event_at)
 
-    async def _alert(self, trip: Trip, event: PassengerEvent, aboard: int) -> None:
-        already = (await self.session.execute(
+    async def _alerted(self, kind: str, event: PassengerEvent) -> bool:
+        return (await self.session.execute(
             select(Notification.notification_id).where(
-                Notification.type == "capacity_alert",
+                Notification.type == kind,
                 Notification.related_entity_id == event.event_id,
             ).limit(1)
-        )).first()
-        if already:
+        )).first() is not None
+
+    async def _road_pickup(self, trip: Trip, event: PassengerEvent, aboard: int) -> None:
+        """One alert to the Terminal Manager per boarding after departure."""
+        if await self._alerted("road_pickup", event):
             return
+        where = await self._place(trip, event)
+        await NotificationService(self.session).notify_staff(
+            type="road_pickup", title="Picked up on the road",
+            message=(f"{trip_label(trip)}: a passenger boarded at {event.event_at:%H:%M:%S}, "
+                     f"{where}; {aboard} of {trip.seat_capacity} aboard. The fare is the "
+                     "driver's: the trip's 15 % was paid for a full van."),
+            roles=(Role.TERMINAL_MANAGER,),
+            entity=("passenger_event", event.event_id),
+        )
+
+    async def _alert(self, trip: Trip, event: PassengerEvent, aboard: int) -> None:
+        if await self._alerted("capacity_alert", event):
+            return
+        where = await self._place(trip, event)
+        await NotificationService(self.session).notify_staff(
+            type="capacity_alert", title="Capacity alert",
+            message=(f"{trip_label(trip)}: {aboard} aboard at {event.event_at:%H:%M:%S}, above "
+                     f"the van's {trip.seat_capacity}, {where}."),
+            roles=(Role.TERMINAL_MANAGER, Role.CASHIER),
+            entity=("passenger_event", event.event_id),
+            also=[trip.dispatcher_id] if trip.dispatcher_id else [],
+        )
+
+    async def _place(self, trip: Trip, event: PassengerEvent) -> str:
+        """The event's general place on the route, stored on it once."""
         tag = await TrackingService(self.session).geotag(
             trip, event.event_at,
             latitude=None if event.latitude is None else float(event.latitude),
@@ -94,15 +132,7 @@ class Ride:
             event.stretch_no = tag.stretch_no
             event.nearest_stop_sequence = tag.nearest_stop_sequence
             event.nearest_stop_dist_m = _dec(tag.nearest_stop_dist_m, 2)
-        where = tag.general if tag is not None and tag.general else "place not known (no GPS reading)"
-        await NotificationService(self.session).notify_staff(
-            type="capacity_alert", title="Capacity alert",
-            message=(f"{trip_label(trip)}: {aboard} aboard at {event.event_at:%H:%M:%S}, above "
-                     f"the van's {trip.seat_capacity}, {where}."),
-            roles=(Role.TERMINAL_MANAGER, Role.CASHIER),
-            entity=("passenger_event", event.event_id),
-            also=[trip.dispatcher_id] if trip.dispatcher_id else [],
-        )
+        return tag.general if tag is not None and tag.general else "place not known (no GPS reading)"
 
 
 def _dec(value: float | None, places: int) -> Decimal | None:

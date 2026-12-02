@@ -14,6 +14,11 @@
 #       the trip has ended (no trail afterwards)  -> 404 with a sentence
 #   - the office and the crew see every van, live and afterwards.
 #
+#   1 Dec, the owner's decisions: only the Terminal Manager (and the admin)
+#   sees every van; the Cashier and the Dispatcher get 403. Every passenger
+#   sees a van on the road -- its position, not its trail -- and
+#   GET /tracking/road lists those vans with their seats left (road.py).
+#
 #   Uses the demo's live trips: LIVE-BOARD (passenger@ confirmed, ana
 #   confirmed), LIVE-DEPART (jenny boarded, ana a no-show), LIVE-SOON
 #   (jenny confirmed, scheduled), and yesterday's TAG-P1-0600 (liza
@@ -94,12 +99,14 @@ is "$(code /tracking/trips/$DEPART/history "$JT")" 200 "  and its trail"
 is "$(code /tracking/trips/$BOARD/position "$LT")" 200 "liza (checked in) sees the boarding van"
 
 hdr "A passenger without a seat on that trip"
-is "$(code /tracking/trips/$DEPART/position "$PT")" 403 "passenger@ cannot see a van they have no seat on"
-is "$(py 'print("seat on this trip" in json.dumps(d))')" True "  told why, in plain words"
-is "$(code /tracking/trips/$DEPART/history "$PT")" 403 "  nor its trail"
-is "$(code /tracking/trips/$DEPART/position "$AT")" 403 "ana, a no-show on that trip, cannot follow it"
+# 1 Dec: a van that has left is on the road; its 15 % paid a full van, so
+# anyone waiting by the road may see where it is, and flag it down.
+is "$(code /tracking/trips/$DEPART/position "$PT")" 200 "passenger@ sees a van on the road with no seat on it"
+is "$(code /tracking/trips/$DEPART/history "$PT")" 403 "  but not its trail: that stays with the seat holders"
+is "$(code /tracking/trips/$DEPART/position "$AT")" 200 "ana, a no-show on that trip, sees it as anyone on the road does"
 sql "UPDATE bookings SET status = 'cancelled' WHERE booking_id = 'BKG-A2Z-L104'" >/dev/null
 is "$(code /tracking/trips/$BOARD/position "$AT")" 403 "ana, with the seat cancelled, cannot see the boarding van"
+is "$(py 'print("seat on this trip" in json.dumps(d))')" True "  told why, in plain words"
 sql "UPDATE bookings SET status = 'confirmed' WHERE booking_id = 'BKG-A2Z-L104'" >/dev/null
 is "$(code /tracking/trips/$BOARD/position "$AT")" 200 "  and can again with the seat back"
 is "$(code /tracking/trips/TRIP-NO-SUCH-TRIP/position "$PT")" 404 "a trip that does not exist is not found"
@@ -111,13 +118,25 @@ is "$(code /tracking/trips/$DONE/position "$LT")" 404 "liza's trip of yesterday:
 is "$(py 'print("has ended" in json.dumps(d))')" True "  said as the trip having ended"
 is "$(code /tracking/trips/$DONE/history "$LT")" 404 "  and no trail of where it went"
 
-hdr "The office and the crew see every van"
-is "$(code /tracking/trips/$DEPART/position "$DT")" 200 "the Dispatcher sees a van not on their own trip"
-is "$(code /tracking/trips/$DEPART/position "$CT")" 200 "the Cashier sees the van on the road"
-is "$(code /tracking/trips/$DONE/history "$MT")" 200 "the Terminal Manager reads a finished trip's trail (flags, disputes)"
+hdr "The Terminal Manager sees every van (1 Dec: the Cashier and the Dispatcher do not)"
+is "$(code /tracking/trips/$DEPART/position "$DT")" 403 "the Dispatcher no longer sees a van: the live map is the Terminal Manager's"
+is "$(code /tracking/trips/$DEPART/position "$CT")" 403 "nor the Cashier"
+is "$(code /tracking/trips/$DEPART/position "$MT")" 200 "the Terminal Manager sees the van on the road"
+is "$(code /tracking/trips/$DONE/history "$MT")" 200 "and reads a finished trip's trail (flags, disputes)"
 is "$(py 'print(len(d))')" 2 "  all of it"
 is "$(code /tracking/trips/$SOON/position "$MT")" 404 "a trip with no report yet is not found, never an invented position"
-is "$(code /tracking/fleet "$PT")" 403 "the fleet map stays the office's and crew's"
+is "$(code /tracking/fleet "$PT")/$(code /tracking/fleet "$CT")/$(code /tracking/fleet "$DT")/$(code /tracking/fleet "$MT")" \
+   403/403/403/200 "the fleet map is the Terminal Manager's alone"
+
+hdr "The vans on the road, for a passenger waiting by it (1 Dec)"
+is "$(code /tracking/road)" 401 "signed out: nothing"
+is "$(code /tracking/road "$PT")" 200 "passenger@ lists the vans on the road"
+is "$(py 'print(sorted(v["trip_id"] for v in d if v["trip_id"] in ("'$BOARD'","'$DEPART'","'$DONE'")))')" "['$DEPART']" \
+   "  the departed van only: not the boarding one, not a finished one"
+is "$(py 'v=[v for v in d if v["trip_id"]=="'$DEPART'"][0]; print(v["seat_capacity"], v["seats_left"], v["plate_number"] is not None)')" \
+   "14 None True" "  14 seats, seats left unknown with no live camera (never a guess), and its plate"
+is "$(code /tracking/road "$CT")/$(code /tracking/road "$DT")/$(code /tracking/road "$MT")" 403/403/200 \
+   "not for the Cashier or the Dispatcher; the Terminal Manager sees it too"
 
 sql "DELETE FROM trip_location_pings WHERE trip_id IN ('$BOARD','$DEPART','$DONE')" >/dev/null
 

@@ -8,7 +8,6 @@ import '../../core/network/api_client.dart';
 import '../../data/repositories/notification_repository.dart';
 import '../../models/notification_model.dart';
 import '../../viewmodels/notifications_viewmodel.dart';
-import '../passenger_main_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
   /// Pass a [viewModel] to share one already polling elsewhere (the
@@ -115,15 +114,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   /// What kind of update it is, said on its chip, with the icon and tone.
   static (String, IconData, StatusTone) _kind(NotificationType type) => switch (type) {
-        NotificationType.tailoredTrip => ('SAVED DESTINATION', Icons.directions_bus_outlined, StatusTone.success),
-        NotificationType.tripCanceled => ('CANCELLED', Icons.cancel_outlined, StatusTone.danger),
-        NotificationType.vanDeparted => ('VAN LEFT', Icons.time_to_leave, StatusTone.warning),
         NotificationType.tripUpdate => ('TRIP UPDATE', Icons.info_outline, StatusTone.info),
-        NotificationType.policyUpdate || NotificationType.terminalPolicy => ('RULES', Icons.article_outlined, StatusTone.muted),
-        NotificationType.varianceAlert => ('COUNT CHECK', Icons.people_alt_outlined, StatusTone.warning),
         NotificationType.sosAlert => ('SOS', Icons.emergency_share, StatusTone.danger),
-        // Money still owed is routine until it is paid: ochre, never red.
-        NotificationType.unremittedFare => ('FEES', Icons.payments_outlined, StatusTone.warning),
         NotificationType.departureReminder => ('REMINDER', Icons.schedule, StatusTone.warning),
         NotificationType.scheduleChange => ('SCHEDULE', Icons.event_repeat, StatusTone.info),
         NotificationType.systemAlert => ('NOTICE', Icons.notifications_active_outlined, StatusTone.muted),
@@ -172,10 +164,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(notification.message, style: text.bodyMedium?.copyWith(color: AppColors.textPrimary)),
-              if (_hasCTA(notification.type)) ...[
-                const SizedBox(height: AppSpacing.md),
-                _buildCTAButton(context, notification),
-              ],
             ],
           ),
         ),
@@ -183,31 +171,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  bool _hasCTA(NotificationType type) {
-    return type == NotificationType.tailoredTrip ||
-        type == NotificationType.tripCanceled ||
-        type == NotificationType.vanDeparted;
-  }
-
-  Widget _buildCTAButton(BuildContext context, NotificationModel notification) {
-    final buttonText = switch (notification.type) {
-      NotificationType.tailoredTrip => 'Book a seat',
-      NotificationType.tripCanceled => 'Find another trip',
-      _ => 'See the next departures',
-    };
-
-    return OutlinedButton(
-      onPressed: () {
-        _viewModel.markAsRead(notification.id);
-        // To Home. It called DefaultTabController.of(), which threw: the
-        // shell has used a NavigationBar, not a TabBar, since the redesign
-        // of 3 Oct (fixed 20 Nov).
-        PassengerMainScreen.goTo(context, PassengerMainScreen.home);
-      },
-      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(AppSizing.minTouchTarget)),
-      child: Text(buttonText),
-    );
-  }
 
   String _formatTimestamp(DateTime dt) {
     final now = DateTime.now();

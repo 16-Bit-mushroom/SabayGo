@@ -82,6 +82,9 @@ walkin() { code POST /bookings/walk-in "{\"trip_id\":\"$1\",\"boarding_stop\":1,
 
 STAMP=$(date +%s)
 OT=$(login manager); CT=$(login cashier); DT=$(login dispatcher)
+# These checks are the per-fare rule (fee_basis 'fares'), which statements
+# opened before 1 Dec 2026 keep; the full-van rule is test_full_van_fee.sh.
+code PUT /config/policies/fee_basis '{"policy_value":"fares"}' "$OT" >/dev/null
 D2T=$(login dispatcher2); D5T=$(login dispatcher5)
 [ -n "$OT" ] && [ -n "$CT" ] && [ -n "$DT" ] && [ -n "$D5T" ] \
   && ok "manager, cashier and dispatchers signed in" || { bad "login"; exit 1; }
@@ -309,6 +312,12 @@ SID=$(stmt XYZ-9876 remittance_id)
 is "$(code POST /statements/$SID/payments "{\"amount\":\"$OWED\",\"reference\":\"OR-NOON\"}" "$CT")" 200 \
    "the cashier records the payment on the van's statement"
 is "$(field status)/$(field amount_due)" settled/0.00 "the statement is settled"
+# 30 Nov: settled, the overridden trip reads Paid; the override stays on record.
+is "$(board $TRIP2 payment_status)" paid "the overridden trip now reads Paid (30 Nov)"
+is "$(board $TRIP2 override_note)" "Cashier away, operator pays at noon" "  and its override stays on record, with its reason"
+[ -n "$(board $TRIP2 override_by_name)" ] && [ "$(board $TRIP2 override_at)" != "None" ] \
+  && ok "  with who lifted the block and when" || bad "override not on record"
+is "$(code GET /trips/$TRIP2/share "" "$CT" >/dev/null; field overridden)" True "  and its share still says overridden"
 is "$(code PUT /trips/$DIG630/assignment '{"van_id":"VAN-0002"}' "$OT")" 200 "and the van can be assigned again"
 is "$(code POST /trips/$TRIP1/arrive "" "$D2T")" 403 "another Dispatcher cannot tap Arrived"
 is "$(code POST /trips/$TRIP1/arrive "" "$DT")" 200 "the Dispatcher taps Arrived"

@@ -42,7 +42,12 @@ class Detection(val boxes: List<Box>, val inferenceMs: Double)
  * The model is the one tools/export_models.sh writes (litert-torch, FP32):
  * input NCHW [1, 3, S, S], RGB scaled 0..1, letterboxed with grey 114 as
  * Ultralytics does; output [1, 84, A] (box centre and size divided by S,
- * then 80 class scores), A = anchors over strides 8, 16 and 32.
+ * then 80 class scores), A = anchors over strides 8, 16 and 32. The
+ * person-only model (ai_service/tools/person_only.py, files
+ * yolov8n_person_S.tflite) outputs [1, 5, A]: the same boxes and person
+ * score, no other classes, so "best class is person" always holds and an
+ * anchor is a person when its person score is at least [CONF]. The class
+ * count is read from the output size, so either file runs as it is.
  *
  * Timing: preprocess is the frame to input array (rotate, letterbox,
  * convert); inference is input upload + run + output read, because the
@@ -65,6 +70,8 @@ class Detector(
     val inputPx: Int = Regex("_(\\d+)\\.tflite$").find(assetPath)?.groupValues?.get(1)?.toInt()
         ?: error("model name must end _<size>.tflite: $assetPath")
     private val anchors = listOf(8, 16, 32).sumOf { (inputPx / it) * (inputPx / it) }
+    // 80 for the COCO model, 1 for the person-only one; set by the first run.
+    private var classes = 0
 
     private val model = CompiledModel.create(assets, assetPath, options())
     private val inputs: List<TensorBuffer> = model.createInputBuffers()
@@ -123,7 +130,11 @@ class Detector(
         inputs[0].writeFloat(chw)
         model.run(inputs, outputs)
         val out = outputs[0].readFloat()
-        check(out.size == ROWS * anchors) { "output has ${out.size} values, expected $ROWS x $anchors" }
+        val rows = out.size / anchors
+        check(out.size % anchors == 0 && (rows == 4 + COCO_CLASSES || rows == 4 + 1)) {
+            "output has ${out.size} values, expected 84 or 5 rows of $anchors"
+        }
+        classes = rows - 4
         return out
     }
 
@@ -162,7 +173,7 @@ class Detector(
             if (person < minScore) continue
             // Ultralytics keeps an anchor's best class only; a tie goes to person.
             var best = true
-            for (c in 1 until CLASSES) if (out[(4 + c) * a + i] > person) { best = false; break }
+            for (c in 1 until classes) if (out[(4 + c) * a + i] > person) { best = false; break }
             if (!best) continue
             val cx = out[i]; val cy = out[a + i]; val bw = out[2 * a + i]; val bh = out[3 * a + i]
             boxes += floatArrayOf(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, person)
@@ -182,8 +193,7 @@ class Detector(
     companion object {
         const val CONF = 0.45f   // ai_service/inference.py AI_NODE_CONF
         private const val IOU = 0.50f    // ai_service/inference.py AI_NODE_IOU
-        private const val CLASSES = 80
-        private const val ROWS = 4 + CLASSES
+        private const val COCO_CLASSES = 80
         private val LETTERBOX_GREY = Color.rgb(114, 114, 114)
         // TFLITE_XNNPACK_DELEGATE_FLAG_FORCE_FP16: FP16 arithmetic on ARMv8.2
         // cores (the A76 and A55 both have it), the CPU's FP16 path.

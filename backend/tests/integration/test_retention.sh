@@ -98,12 +98,13 @@ code POST /bookings/walk-in "{\"trip_id\":\"$TRIP2\",\"boarding_stop\":1,\"aligh
 edge /edge/events "$(event "$E3" "$H3")" "$TB" >/dev/null; up "$E3" "$TB" "$SNAP/three.jpg" >/dev/null
 is "$(sql "SELECT CONCAT_WS('/', trip_id, match_status, resolution_status) FROM passenger_events WHERE event_id = '$E3'")" \
    "$TRIP2/matched_log/not_needed" "a listed boarding on XYZ-9876's trip, with its still"
-code GET /trips/$TRIP2/share "" "$CT" >/dev/null
-LINE=$(python3 -c "import json;print([l['line_id'] for l in json.load(open('/tmp/rt.json'))['lines'] if l['income_group']=='walk_in'][0])")
-is "$(code POST /disputes "{\"subject\":\"fare_line\",\"line_id\":\"$LINE\",\"operator_statement\":\"No such passenger.\"}" "$CT")" 201 \
-   "the operator disputes a line on XYZ-9876's trip"
-DSP=$(field "['dispute_id']")
 ping_sql "'$TRIP1'" VAN-0001; ping_sql "'$TRIP2'" VAN-0002; ping_sql "'$DONE'" VAN-0003; ping_sql NULL VAN-0005
+# Since 1 Dec only a driving flag is disputed; an open dispute holds the
+# whole trip's evidence, whatever it is about.
+sql "INSERT INTO driving_events (driving_event_id, trip_id, flag_type, start_at, max_speed_kmh, limit_kmh) VALUES ('FLAG-RET-2', '$TRIP2', 'overspeed', NOW(), 88.0, 80.0)"
+is "$(code POST /disputes '{"subject":"driving_flag","driving_event_id":"FLAG-RET-2","operator_statement":"I was overtaking a truck."}' "$CT")" 201 \
+   "the operator disputes a driving flag on XYZ-9876's trip"
+DSP=$(field "['dispute_id']")
 sql "INSERT INTO driving_events (driving_event_id, trip_id, flag_type, start_at, max_speed_kmh, limit_kmh) VALUES ('FLAG-RET-1', '$DONE', 'overspeed', NOW(), 95.0, 80.0)"
 ok "GPS readings on both trips, a completed trip with an open flag, and one held"
 CONV=$(uuid); M1=$(uuid); M2=$(uuid)
@@ -156,7 +157,7 @@ is "$(ev "$E1" "$H1" | cut -d/ -f1)/$(file "$E1")" "-/gone" "the still stays del
 
 # ╔═══════════════════════════════════════════════════════════════╗
 hdr "5. Once decided and reviewed, the rest goes"
-code POST /disputes/$DSP/decide '{"outcome":"rejected","note":"The walk-in was seen boarding."}' "$OT" >/dev/null
+code POST /disputes/$DSP/decide '{"outcome":"rejected","note":"No truck in the readings."}' "$OT" >/dev/null
 sql "UPDATE driving_events SET review_status = 'reviewed' WHERE driving_event_id = 'FLAG-RET-1'"
 code POST /door-events/$E2/explain '{"note":"A barker, off before departure."}' "$DT" >/dev/null
 is "$(retention 31 | cut -d' ' -f1-2)" "2 2" "the two stills and the two readings left are deleted"
