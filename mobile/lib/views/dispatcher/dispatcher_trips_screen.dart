@@ -143,13 +143,16 @@ class _Heading extends StatelessWidget {
       );
 }
 
-/// "Leaves in 25 min", "Left 40 min ago": the clock read for you.
+/// "Leaves in 25 min", "Due 40 min ago": the clock read for you. It is
+/// shown only while the trip has not departed, so a time already past
+/// means the van is late, never that it left (2 Dec: a trip still
+/// Boarding read "Left 2 h 31 min ago").
 String _relative(DateTime at) {
   final d = at.difference(DateTime.now());
   final mins = d.inMinutes.abs();
   if (mins == 0) return 'Leaves now';
   final span = mins < 60 ? '$mins min' : '${mins ~/ 60} h${mins % 60 == 0 ? '' : ' ${mins % 60} min'}';
-  return d.isNegative ? 'Left $span ago' : 'Leaves in $span';
+  return d.isNegative ? 'Due $span ago' : 'Leaves in $span';
 }
 
 class _TripCard extends StatelessWidget {

@@ -111,6 +111,22 @@ class TripActions {
     }
     if (!context.mounted) return;
     final plate = trip.plateNumber ?? 'the van';
+    // The lines add up to the Balance (2 Dec): the 15 %, this trip's DCOTT
+    // ticket, the parking on the van's first trip of the day, then whatever
+    // makes the van's balance differ -- recorded earlier today (parking paid
+    // while the van had no trip), another trip still unpaid, a dispute.
+    final shareLines = share.fullVanShare != null
+        ? [
+            ('A2Z\'s 15 % of a full van: ${share.seatCapacity} seats × '
+                '${peso.format(share.fullRouteFare ?? 0)} full-route fare', share.fullVanShare!),
+          ]
+        : [
+            for (final l in share.lines)
+              ('${l.passengerCount} × ${peso.format(l.farePerPassenger)} to ${l.destination}'
+                  '${l.isTopUp ? ' · top-up' : ''}', l.shareAmount),
+          ];
+    final fees = shareLines.fold<double>(0, (sum, l) => sum + l.$2) + share.dcottTicketFee + share.parkingFee;
+    final rest = share.amountDue + share.disputed - fees;
     final entry = await askPayment(
         context,
         PaymentFacts(
@@ -131,16 +147,16 @@ class TripActions {
                       'them locks the passenger list and opens Start.'
               : 'This trip left without its terminal fees recorded. The payment goes on $plate\'s '
                   'statement for the day.',
-          lines: share.fullVanShare != null
-              ? [
-                  ('A2Z\'s 15 % of a full van: ${share.seatCapacity} seats × '
-                      '${peso.format(share.fullRouteFare ?? 0)} full-route fare', share.fullVanShare!),
-                ]
-              : [
-                  for (final l in share.lines)
-                    ('${l.passengerCount} × ${peso.format(l.farePerPassenger)} to ${l.destination}'
-                        '${l.isTopUp ? ' · top-up' : ''}', l.shareAmount),
-                ],
+          lines: [
+            ...shareLines,
+            if (share.dcottTicketFee > 0) ('DCOTT ticket for this trip', share.dcottTicketFee),
+            if (share.parkingFee > 0) ('Parking for the day, $plate\'s first trip', share.parkingFee),
+            if (rest < -0.004)
+              ('Recorded earlier today', rest)
+            else if (rest > 0.004)
+              ('Still owed on $plate\'s other trips today', rest),
+            if (share.disputed > 0.004) ('Under dispute, not due', -share.disputed),
+          ],
         ));
     if (entry == null || !context.mounted) return;
     final settles = (double.tryParse(entry.amount) ?? 0) >= share.amountDue - 0.004;

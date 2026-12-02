@@ -402,6 +402,8 @@ class TripShare {
     this.fullVanShare,
     this.fullRouteFare,
     this.seatCapacity = 14,
+    this.dcottTicketFee = 0,
+    this.parkingFee = 0,
   });
 
   final String tripId;
@@ -422,6 +424,10 @@ class TripShare {
   final double? fullVanShare;
   final double? fullRouteFare;
   final int seatCapacity;
+  /// This trip's DCOTT ticket, and the day's parking when this is the
+  /// van's first trip of the day (0 on the others), for the dialog's lines.
+  final double dcottTicketFee;
+  final double parkingFee;
 
   /// Still to give the operator; 0 when nothing is.
   double get operatorShareLeft {
@@ -444,6 +450,8 @@ class TripShare {
         fullVanShare: j['full_van_share'] == null ? null : double.parse(j['full_van_share'].toString()),
         fullRouteFare: j['full_route_fare'] == null ? null : double.parse(j['full_route_fare'].toString()),
         seatCapacity: (j['seat_capacity'] as int?) ?? 14,
+        dcottTicketFee: double.parse((j['dcott_ticket_fee'] ?? 0).toString()),
+        parkingFee: double.parse((j['parking_fee'] ?? 0).toString()),
       );
 }
 
