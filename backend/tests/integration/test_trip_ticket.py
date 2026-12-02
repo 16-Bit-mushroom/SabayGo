@@ -14,18 +14,18 @@ checks every peso against the hand calculation:
   2  ABC-1234  2 booked + 5 walk-ins                      due 438.80
   3  LCT-9042  10 walk-ins; an unpaid reservation cancelled  due 570.20
   4  TST-1023  its second trip: no second parking         due 369.75
-  5  ABC-1234  a disputed line adjusted 51.00 -> 22.50    due 478.65
-     the day's terminal fees                                  2,382.60
-  6  LCT-9042  an extra departure: the operator's share given first,
-               then the line's dispute upheld -- the 308.55 the operator
-               now holds over the share is previewed, told and handed
-               back (finding 35)
+  5  ABC-1234  eight walk-ins; its Kidapawan line cannot be
+               disputed (1 Dec: fare lines are not)      due 507.15
+     the day's terminal fees                                  2,411.10
+  6  LCT-9042  an extra departure: the operator's share given first;
+               its line cannot be disputed either
 
 The ticket itself totals ₱2,185 with 15 % = ₱327.75 because four of its
 passengers paid the senior fare (₱290); SabayGo has no discount fare
 (finding 32), so trip 1 counts them at ₱363. Departure times are set from
-the clock (40 to 80 minutes ahead) with Start opening 300 minutes early,
-so the script runs at any hour before 22:40.
+the clock (40 to 80 minutes ahead, the extra one 120) with Start opening
+300 minutes early, so the script runs at any hour before 22:00: started
+later, the extra trip falls on the next day and owes that day's parking.
 """
 
 from __future__ import annotations
@@ -264,32 +264,28 @@ def main():
     is_(share(t4)["amount_due"], "369.75", "due ₱369.75 = 15 % of ₱1,965 + ₱75, no second ₱50")
     is_(pay_start_depart_arrive(t4, "nonoy", "0012226"), [200] * 4, "paid, started, departed, arrived")
 
-    hdr("8. Trip 5: an operator's dispute, decided before payment")
+    hdr("8. Trip 5: eight walk-ins; a fare line is no longer disputed (1 Dec)")
     t5 = trip[labels[4]]
     is_(assign(labels[4], "ABC-1234", "ramon"), 200, "ABC-1234 assigned again")
     is_(walk_ins("ramon", t5, 4, 7) + walk_ins("ramon", t5, 3, 1), 8, "eight walk-ins")
     s5 = share(t5)
-    is_(s5["amount_due"], "507.15", "due ₱507.15 before the dispute")
+    is_(s5["amount_due"], "507.15", "due ₱507.15")
     kid = next(line for line in s5["lines"] if line["trip_id"] == t5 and line["dest_terminal_name"].startswith("Kidapawan"))
     s, d = call("POST", "/disputes", {"subject": "fare_line", "line_id": kid["line_id"],
                                       "operator_statement": "The Kidapawan passenger got off at Digos."}, "joy")
-    is_(s, 201, "the Cashier records the operator's dispute on the Kidapawan line")
-    is_(share(t5)["amount_due"], "456.15", "₱51.00 waits: due ₱456.15")
-    s, _ = call("POST", f"/disputes/{d['dispute_id']}/decide",
-                {"outcome": "adjusted", "note": "Alighted at Digos.", "adjusted_amount": "22.50"}, "manager")
-    is_(s, 200, "the Terminal Manager adjusts it to ₱22.50")
-    is_(share(t5)["amount_due"], "478.65", "due ₱478.65")
+    is_(s, 409, "the operator's dispute of the Kidapawan line is refused: only a driving flag is disputed")
+    is_(share(t5)["amount_due"], "507.15", "nothing waits: due ₱507.15")
     is_(pay_start_depart_arrive(t5, "ramon", "0012227"), [200] * 4, "paid, started, departed, arrived")
 
     hdr("9. The day")
     sts = call("GET", f"/statements?date={today.isoformat()}", who="joy")[1]
     fees = sum(Decimal(x["terminal_fees_owed"]) + Decimal(x["held_share"]) for x in sts)
     paid = sum(Decimal(x["settled_amount"]) for x in sts)
-    is_(f"{fees:.2f}/{paid:.2f}", "2382.60/2382.60", "terminal fees ₱2,382.60, all of it recorded")
+    is_(f"{fees:.2f}/{paid:.2f}", "2411.10/2411.10", "terminal fees ₱2,411.10, all of it recorded")
     hist = call("GET", "/statements/history?days=7", who="joy")[1]
     is_(f"{Decimal(hist[-1]['terminal_fees']):.2f}", f"{fees:.2f}", "the Money chart's today matches")
 
-    hdr("10. An upheld dispute after the operator's share was given (finding 35)")
+    hdr("10. The operator's share given before the fees; the line not disputed")
     route_id = route["route_id"]
     at = (dt.datetime.now() + dt.timedelta(minutes=120)).replace(second=0, microsecond=0)
     s, extra = call("POST", "/config/trips/special", {"route_id": route_id, "departure_datetime": at.isoformat(),
@@ -305,55 +301,11 @@ def main():
     is_(call("POST", f"/statements/{rid}/operator-share", {"amount": str(left)}, "joy")[0], 200,
         "the Cashier records it handed to the operator, before the fees")
     line = next(x for x in s6["lines"] if x["trip_id"] == t6)
-    s, d6 = call("POST", "/disputes", {"subject": "fare_line", "line_id": line["line_id"],
-                                       "operator_statement": "That passenger rode free."}, "joy")
-    is_(s, 201, "the operator disputes the line")
-
-    def statement():
-        return next(x for x in call("GET", f"/statements?date={today.isoformat()}", who="joy")[1]
-                    if x["remittance_id"] == rid)
-
-    st0 = statement()
-    s, pv = call("POST", f"/disputes/{d6['dispute_id']}/preview", {"outcome": "upheld"}, "manager")
-    is_(s, 200, "the Terminal Manager previews Upheld")
-    is_((pv["before"]["operator_share_over"], pv["after"]["operator_share_over"]), ("0.00", "308.55"),
-        "the preview shows the operator would hold ₱308.55 over the share")
-    is_(f"{Decimal(pv['before']['terminal_fees_owed']) - Decimal(pv['after']['terminal_fees_owed']):.2f}", "54.45",
-        "and the terminal fees ₱54.45 lower")
-    s, pr = call("POST", f"/disputes/{d6['dispute_id']}/preview", {"outcome": "rejected"}, "manager")
-    is_((s, pr["after"]["operator_share_over"]), (200, "0.00"), "Rejected would leave nothing over")
-    s, _ = call("POST", f"/disputes/{d6['dispute_id']}/preview", {"outcome": "adjusted", "adjusted_amount": "99.00"},
-                "manager")
-    is_(s, 422, "a preview with an adjusted share above the disputed ₱54.45 is refused like the decision")
-    st1 = statement()
-    is_((st1["operator_share_owed"], st1["terminal_fees_owed"], st1["disputed"]),
-        (st0["operator_share_owed"], st0["terminal_fees_owed"], st0["disputed"]),
-        "a preview writes nothing")
+    s, _ = call("POST", "/disputes", {"subject": "fare_line", "line_id": line["line_id"],
+                                      "operator_statement": "That passenger rode free."}, "joy")
+    is_(s, 409, "the operator cannot dispute the line (1 Dec)")
     is_(call("POST", f"/statements/{rid}/operator-share-returned", {"amount": "1.00"}, "joy")[0], 409,
         "nothing can be recorded as handed back while the operator holds no excess")
-
-    s, _ = call("POST", f"/disputes/{d6['dispute_id']}/decide", {"outcome": "upheld", "note": "Rode free."},
-                "manager")
-    is_(s, 200, "the dispute is upheld")
-    st2 = statement()
-    is_(st2["operator_share_over"], "308.55", "the statement shows ₱308.55 held over the share, at once")
-    notes = call("GET", "/notifications", who="joy")[1]
-    notes = notes.get("items", notes) if isinstance(notes, dict) else notes
-    is_(any(n.get("type") == "share_over_given" and "308.55" in n.get("message", "") for n in notes), True,
-        "the Cashier is told, with the amount")
-    is_(call("POST", f"/statements/{rid}/operator-share-returned", {"amount": "400.00"}, "joy")[0], 409,
-        "more than the excess is refused")
-    is_(call("POST", f"/statements/{rid}/operator-share-returned", {"amount": "300.00"}, "manager")[0], 403,
-        "the Terminal Manager does not record cash")
-    s, st3 = call("POST", f"/statements/{rid}/operator-share-returned", {"amount": "300.00"}, "joy")
-    is_((s, st3["operator_share_over"]), (200, "8.55"), "₱300.00 handed back: ₱8.55 still over")
-    s, st4 = call("POST", f"/statements/{rid}/operator-share-returned", {"amount": "8.55"}, "joy")
-    is_((s, st4["operator_share_over"], st4["operator_share_returned"]), (200, "0.00", "308.55"),
-        "the rest handed back: nothing over, ₱308.55 returned")
-    is_((st4["operator_share_given"], st4["operator_share_returned_by_name"] is not None),
-        (st2["operator_share_given"], True), "what was given stays on record beside what came back, and who")
-    is_(Decimal(st4["operator_share_held"]), Decimal(st4["operator_share_owed"]),
-        "the operator now holds exactly the share owed")
 
     print(f"\n  {P} passed, {F} failed")
     return F == 0

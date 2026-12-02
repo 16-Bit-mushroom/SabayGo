@@ -177,7 +177,6 @@ class _StatementPanel extends StatelessWidget {
     final s = statement;
     final role = context.read<AuthProvider>().profile?.role;
     final cashier = role?.isCashier ?? false;
-    final records = cashier || (role?.isManager ?? false);
     final text = Theme.of(context).textTheme;
     final badge = s.amountDue > 0
         // Ochre, not red: owing the day's share is routine until it is paid,
@@ -282,9 +281,9 @@ class _StatementPanel extends StatelessWidget {
               for (final l in entry.value)
                 _LineRow(line: l, disputed: disputedLines.contains(l.lineId),
                     // A route trip's line on a full-van statement records
-                    // income only: no share, nothing to dispute (1 Dec).
-                    incomeOnly: s.fullVan && l.share == 0,
-                    canDispute: records && !(s.fullVan && l.share == 0), onChanged: onChanged),
+                    // income only, with no share (1 Dec). No line is
+                    // disputed any more; an old dispute keeps its badge.
+                    incomeOnly: s.fullVan && l.share == 0),
             ],
             const SizedBox(height: AppSpacing.md),
           ],
@@ -489,13 +488,10 @@ class _StatementPanel extends StatelessWidget {
 
 class _LineRow extends StatelessWidget {
   const _LineRow(
-      {required this.line, required this.disputed, required this.canDispute, required this.onChanged,
-      this.incomeOnly = false});
+      {required this.line, required this.disputed, this.incomeOnly = false});
   final StatementLine line;
   final bool disputed;
   final bool incomeOnly;
-  final bool canDispute;
-  final VoidCallback onChanged;
 
   static const _groupWidth = 92.0;
 
@@ -548,34 +544,13 @@ class _LineRow extends StatelessWidget {
           width: _actionWidth,
           child: Align(
             alignment: Alignment.centerRight,
-            child: disputed
-                ? const StatusBadge('Disputed', tone: Tone.warning)
-                : canDispute
-                    ? TextButton(onPressed: () => _dispute(context), child: const Text('Record dispute'))
-                    : null,
+            child: disputed ? const StatusBadge('Disputed', tone: Tone.warning) : null,
           ),
         ),
       ]),
     );
   }
 
-  Future<void> _dispute(BuildContext context) async {
-    final money = context.read<MoneyRepository>();
-    final words = await askText(
-      context,
-      title: 'Record the operator\'s dispute',
-      intro: '${line.count} × ${peso.format(line.fare)} to ${line.destination}: A2Z\'s share of '
-          '${peso.format(line.share)} waits until the Terminal Manager decides. A line can be '
-          'disputed only until its payment is recorded.',
-      label: 'The operator\'s words',
-      confirmLabel: 'Record dispute',
-      maxLength: 500,
-    );
-    if (words == null || !context.mounted) return;
-    if (await runAction(context, () => money.disputeLine(line.lineId, words), 'Dispute recorded.')) {
-      onChanged();
-    }
-  }
 }
 
 /// Equal columns across the panel with a rule between them; stacked on a

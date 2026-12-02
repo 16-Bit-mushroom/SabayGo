@@ -221,9 +221,6 @@ void main() {
           },
         ],
       }),
-      disputedLines: const {'L2'},
-      busy: false,
-      onDispute: (_) {},
     ),
   );
 

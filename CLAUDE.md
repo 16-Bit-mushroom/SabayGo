@@ -208,8 +208,10 @@ rate × seat capacity (14) × the **full-route fare** (first stop to last,
 through `FareRepository`), owed once the trip has a van, whoever boards:
 Ecoland–Cotabato at its ₱363 fare is ₱762.30. It is also the most the operator
 pays. Passengers are income only (their fare lines carry no share), so a
-seat added after the payment reopens nothing and a route trip's fare
-line cannot be disputed (driving flags still can). A rental keeps 15 %
+seat added after the payment reopens nothing. **Disputes are for driving
+flags only** (the owner, 1 Dec): no fare line can be disputed, a rental's
+included, since its fee is agreed up front; fare-line disputes recorded
+before then keep their records and decisions. A rental keeps 15 %
 of its fee. The rule is the `fee_basis` setting (`full_van` or `fares`),
 kept on each statement when it opens; statements before 1 Dec are
 `fares` (migration 042). The old scripts pin `fares`;

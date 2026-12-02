@@ -8,11 +8,12 @@ import '../../core/network/api_exception.dart';
 import '../../data/repositories/money_repository.dart';
 import '../../viewmodels/auth_provider.dart';
 
-/// Disputes (brief 9, Table 39): an operator contests a fare line or a
-/// driving flag. The Cashier, the Dispatcher or the Terminal Manager
-/// records it (from Remittance or Driving Flags here, or the Dispatcher's
-/// app); only the Terminal Manager decides -- upheld, rejected or
-/// adjusted -- with a note. A disputed share waits until then.
+/// Disputes (brief 9, Table 39): an operator contests a driving flag. The
+/// Cashier, the Dispatcher or the Terminal Manager records it (from
+/// Driving Flags here, or the Dispatcher's app); only the Terminal Manager
+/// decides -- upheld or rejected -- with a note. Since 1 Dec 2026 a fare
+/// line is not disputed (the 15 % is fixed on a full van); fare-line
+/// disputes recorded before then still show, and are decided as before.
 class DisputesScreen extends StatefulWidget {
   const DisputesScreen({super.key});
 
@@ -58,8 +59,8 @@ class _DisputesScreenState extends State<DisputesScreen> {
         children: [
           PageHeader(
             title: 'Disputes',
-            description: 'An operator\'s contest of a fare line or a driving flag. Record one from '
-                'Money or Driving Flags; the Terminal Manager decides each, with a note.',
+            description: 'An operator\'s contest of a driving flag. Record one from Driving Flags; '
+                'the Terminal Manager decides each, with a note.',
             actions: [
               SegmentedButton<String>(
                 segments: const [
@@ -86,7 +87,7 @@ class _DisputesScreenState extends State<DisputesScreen> {
                             icon: Icons.gavel_outlined,
                             title: _status == 'open' ? 'No open disputes' : 'Nothing here yet',
                             hint: _status == 'open'
-                                ? 'A dispute is recorded from a fare line on Money or from a flag on Driving Flags.'
+                                ? 'A dispute is recorded from a flag on Driving Flags.'
                                 : null)
                         // Cards two to a row on a wide screen (the owner's
                         // reference), one on a narrow one.

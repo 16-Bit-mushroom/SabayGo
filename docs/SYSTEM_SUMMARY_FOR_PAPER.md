@@ -8,6 +8,7 @@
 > - **Section 9, the 15 %.** A route trip's 15 % is now rate × seat capacity (14) × the full-route fare, owed with nobody aboard. Ecoland–Cotabato at its ₱363 fare gives ₱762.30, the most the operator pays. Passengers are income only, and route-trip fare lines can't be disputed. Rentals keep 15 % of their fee. The rule is the `fee_basis` setting, and earlier statements keep 'fares'.
 > - **Section 6, road pickups.** These are now allowed. The passenger pays the driver, and each boarding after departure alerts the Terminal Manager. Nothing is priced.
 > - **Section 8, live tracking.** Only the Terminal Manager (and admin) sees every van; the Cashier and Dispatcher no longer do. Every signed-in passenger sees the vans on the road with their seats left (`GET /tracking/road`, the app's "Vans on the road" screen). The trail stays with seat holders.
+> - **Disputes.** Driving flags only: no fare line can be disputed any more (old fare-line disputes keep their records). The Dispatcher app's and the Money page's line dispute buttons are gone.
 > - **Section 4, the data model.** Migration 044 removed what nothing used: the tables `cash_remittances`, `van_photos` and `yolov8_audit_logs` (39 tables now), the push columns, old list values and three unread settings.
 > - Paper wording: `docs/MANUSCRIPT_CORRECTIONS.md` §25 and §26.
 
@@ -406,7 +407,7 @@ SabayGo books seats on UV Express vans that run fixed routes out of a terminal, 
 | SOS, recorded before any text message | IMPLEMENTED; SMS off by default | `safety/sos.py`, `config.py:53` |
 | Push notifications (FCM) | NOT IMPLEMENTED (polling) | `notifications/service.py` |
 | Chat | IMPLEMENTED | `messaging/` |
-| Disputes | IMPLEMENTED | `finance/disputes.py` |
+| Disputes | IMPLEMENTED for driving flags; fare lines no longer disputed (1 Dec) | `finance/disputes.py` |
 | Phone pool, check-out by trip | IMPLEMENTED; by trip [PR #34] | `api/v1/devices.py` |
 | Cloud deployment | DESIGNED ONLY | `docs/DEPLOYMENT.md` |
 

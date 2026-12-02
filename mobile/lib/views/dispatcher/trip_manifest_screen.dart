@@ -48,7 +48,6 @@ class _TripManifestScreenState extends State<TripManifestScreen> {
   Manifest? _manifest;
   DoorCheck? _check;
   TripShare? _share;
-  Set<String> _disputedLines = const {};
   List<HomePickup> _pickups = const [];
   List<TripFlag> _flags = const [];
   NonPassengerMove? _move;
@@ -117,7 +116,6 @@ class _TripManifestScreenState extends State<TripManifestScreen> {
       final results = await Future.wait<Object?>([
         before ? optional(_ops.doorCheck(id)) : Future.value(null),
         optional(_ops.share(id)),
-        optional(_ops.disputedLines(id)),
         optional(_ops.homePickups(id)),
         before ? Future.value(null) : optional(_ops.flags(id)),
         optional(_ops.openMove()),
@@ -128,12 +126,11 @@ class _TripManifestScreenState extends State<TripManifestScreen> {
         _manifest = m;
         _check = results[0] as DoorCheck?;
         _share = results[1] as TripShare?;
-        _disputedLines = results[2] as Set<String>? ?? const {};
-        _pickups = results[3] as List<HomePickup>? ?? const [];
-        _flags = [for (final f in results[4] as List<TripFlag>? ?? const <TripFlag>[]) if (f.flagged) f];
-        _move = results[5] as NonPassengerMove?;
+        _pickups = results[2] as List<HomePickup>? ?? const [];
+        _flags = [for (final f in results[3] as List<TripFlag>? ?? const <TripFlag>[]) if (f.flagged) f];
+        _move = results[4] as NonPassengerMove?;
         // Keep the last list when this load could not fetch it (offline).
-        if (results[6] case final List<SeatOnList> seats) _seats = seats;
+        if (results[5] case final List<SeatOnList> seats) _seats = seats;
       });
       context.read<ShiftViewModel>().markStatus(m.status);
     } on ApiException catch (e) {
@@ -284,17 +281,16 @@ class _TripManifestScreenState extends State<TripManifestScreen> {
     }
   }
 
-  Future<void> _dispute({ShareLine? line, TripFlag? flag}) async {
+  /// The operator's dispute of a driving flag (fare lines are not
+  /// disputed since 1 Dec).
+  Future<void> _dispute({required TripFlag flag}) async {
     final words = await _ask(
       'The operator\'s dispute',
-      line != null
-          ? '${line.count} × ₱${line.fare.toStringAsFixed(2)} to ${line.destination}. Its share waits until the '
-              'Terminal Manager decides. A line can be disputed only until the payment is recorded.'
-          : '${flag!.kind}. The Terminal Manager decides.',
+      '${flag.kind}. The Terminal Manager decides.',
       'The operator\'s words',
     );
     if (words != null) {
-      await _do(() => _ops.dispute(lineId: line?.lineId, flagId: flag?.id, statement: words), 'Dispute recorded.');
+      await _do(() => _ops.dispute(flagId: flag.id, statement: words), 'Dispute recorded.');
     }
   }
 
@@ -557,12 +553,7 @@ class _TripManifestScreenState extends State<TripManifestScreen> {
       _tabLabel('Fees & flags', badge: owes || _flags.isNotEmpty ? '!' : null, badgeColour: AppColors.warning),
       [
         if (share != null && (share.lines.isNotEmpty || share.amountDue > 0))
-          SharePanel(
-            share: share,
-            disputedLines: _disputedLines,
-            busy: _acting,
-            onDispute: (l) => _dispute(line: l),
-          )
+          SharePanel(share: share)
         else
           _emptyCard('Nothing to hand over yet. Pull down to refresh.'),
         if (_flags.isNotEmpty) ...[

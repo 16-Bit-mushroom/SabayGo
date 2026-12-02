@@ -3164,3 +3164,30 @@ passed exactly the checks it passed at 20:03. To confirm, rerun
 `test_trip_ticket.py` before 22:40. Passenger app `flutter test` 177
 pass; console analyze adds nothing, its test passes. Applied to the live
 database, which now has 39 tables.
+
+### Disputes are for driving flags only (1 Dec)
+
+With the 15 % fixed on a full van, a fare line changes nothing, so the
+owner chose to keep disputes for driving flags alone (a rental's fee is
+agreed with the office up front). `Disputes.raise_on_line` now refuses
+every fare-line dispute ("A fare line can no longer be disputed…"; its
+dead helpers went); deciding, previewing and withdrawing, and the
+statement's counting of decided disputes, stay for the fare-line disputes
+recorded before 1 Dec. The Dispatcher app's fees panel lost its Dispute
+button and its disputed-lines load, and now shows the full-van 15 % (it
+still read "15 % of the fares below", with "A2Z's share ₱0.00" on each
+route line -- missed in the full-van change); the console's Money page
+lost "Record dispute" (an old dispute keeps its badge); the Disputes page
+speaks of flags. Tests: `test_disputes` rewritten around flags (refusal
+of a line, a flag disputed, decided by the Terminal Manager alone, needs a
+reason, withdrawn and re-raised, read) -- 37 checks, the fare-line flows
+of before gone; `test_retention` holds evidence through a disputed flag;
+`test_trip_ticket.py` sees trip 5's and trip 6's lines refused (the day's
+fees ₱2,411.10, up ₱28.50) and states its true time limit (start before
+22:00: trip 6 leaves two hours ahead). Proof on scratch: test_disputes
+37/0, test_driving_flags 49/0, test_full_van_fee 34/0, test_retention
+35/0, test_office_journey 62/0; test_trip_ticket 58/1, the one failure
+its time limit (run at 22:34). App `flutter test` 177 pass; console
+analyze adds nothing, its test passes.
+Confirmed 2 Dec at 09:40: `test_trip_ticket.py` 59 passed, 0 failed on the
+Day 1 data.

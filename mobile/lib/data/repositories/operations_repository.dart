@@ -207,6 +207,9 @@ class TripShare {
     this.operatorShareHeld = 0,
     this.operatorShareOver = 0,
     required this.lines,
+    this.fullVanShare,
+    this.fullRouteFare,
+    this.seatCapacity = 14,
   });
 
   final String paymentStatus;
@@ -220,6 +223,11 @@ class TripShare {
   /// it goes back to the Cashier.
   final double operatorShareOver;
   final List<ShareLine> lines;
+  /// On a full-van statement (1 Dec 2026), the trip's 15 %: the seats times
+  /// the full-route fare, whoever boards. Null under the per-fare rule.
+  final double? fullVanShare;
+  final double? fullRouteFare;
+  final int seatCapacity;
 
   factory TripShare.fromJson(Map<String, dynamic> j) => TripShare(
         paymentStatus: j['payment_status'] as String,
@@ -230,6 +238,9 @@ class TripShare {
         operatorShareHeld: double.parse((j['operator_share_held'] ?? j['operator_share_given'] ?? 0).toString()),
         operatorShareOver: double.parse((j['operator_share_over'] ?? 0).toString()),
         lines: [for (final l in j['lines'] as List) ShareLine.fromJson(l as Map<String, dynamic>)],
+        fullVanShare: j['full_van_share'] == null ? null : double.parse(j['full_van_share'].toString()),
+        fullRouteFare: j['full_route_fare'] == null ? null : double.parse(j['full_route_fare'].toString()),
+        seatCapacity: (j['seat_capacity'] as int?) ?? 14,
       );
 }
 
@@ -693,18 +704,12 @@ class OperationsRepository {
           TripFlag.fromJson(f as Map<String, dynamic>)
       ];
 
-  /// The open fare-line disputes of the trip, by line.
-  Future<Set<String>> disputedLines(String tripId) async => {
-        for (final d in await _api.get('/disputes', query: {'trip_id': tripId, 'status': 'open'}) as List)
-          if ((d as Map<String, dynamic>)['line_id'] != null) d['line_id'] as String
-      };
-
-  /// The operator's dispute, recorded by the trip's Dispatcher.
-  Future<void> dispute({String? lineId, String? flagId, required String statement}) =>
+  /// The operator's dispute of a driving flag, recorded by the trip's
+  /// Dispatcher (fare lines are not disputed since 1 Dec 2026).
+  Future<void> dispute({required String flagId, required String statement}) =>
       _api.post('/disputes', body: {
-        'subject': lineId != null ? 'fare_line' : 'driving_flag',
-        'line_id': ?lineId,
-        'driving_event_id': ?flagId,
+        'subject': 'driving_flag',
+        'driving_event_id': flagId,
         'operator_statement': statement,
       });
 

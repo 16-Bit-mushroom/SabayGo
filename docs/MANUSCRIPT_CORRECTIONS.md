@@ -321,9 +321,10 @@ brief, signing each event on the phone with a hardware-backed key, is not
 built; the server computes the hash.
 
 **Where the Dispatcher records a dispute (brief, Disputes).** In the
-mobile app, on their own trip's fare lines and driving flags. The Cashier
-and the Terminal Manager record one in the web console; only the
-Terminal Manager decides.
+mobile app, on their own trip's driving flags. The Cashier and the
+Terminal Manager record one in the web console; only the Terminal
+Manager decides. *(Updated 1 Dec 2026: fare lines are no longer disputed;
+see §25.)*
 
 **Emergencies (brief, module 18).** Kept as built: SOS from any role,
 recorded before any text message is attempted.
@@ -783,8 +784,16 @@ whoever boards and wherever they get off. It is also the most the
 operator pays for the trip. A rental keeps 15 % of its agreed fee. The
 ₱75 DCOTT ticket and the day's ₱50 parking stay separate fees. Passengers
 still pay by destination, and their fares are the operator's income, B
-and W. Disputes on a route trip are about driving flags only, since no
-passenger line changes the fee.
+and W. Disputes are about driving flags only (the owner's decision, 1 Dec):
+no passenger line changes the fee, and a rental's fee is agreed with the
+office up front. Where the paper says the operator may dispute a fare
+line (Table 39, `Disputes.Subject`), say instead:
+
+> The operator may dispute a driving flag, in their own words, recorded by
+> the trip's Dispatcher, the Cashier or the Terminal Manager; only the
+> Terminal Manager decides, upholding or rejecting it with a written
+> reason. The terminal fees themselves are fixed on a full van and are
+> not disputed.
 
 Replace Equation (2) and its sentence with:
 

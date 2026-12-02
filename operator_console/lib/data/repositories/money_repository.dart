@@ -315,9 +315,6 @@ class MoneyRepository {
           Dispute.fromJson(d as Map<String, dynamic>)
       ];
 
-  Future<void> disputeLine(String lineId, String statement) => _api.post('/disputes',
-      body: {'subject': 'fare_line', 'line_id': lineId, 'operator_statement': statement});
-
   Future<void> disputeFlag(String drivingEventId, String statement) => _api.post('/disputes', body: {
         'subject': 'driving_flag',
         'driving_event_id': drivingEventId,
