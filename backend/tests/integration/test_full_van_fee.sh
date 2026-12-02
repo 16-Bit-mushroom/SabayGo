@@ -107,6 +107,8 @@ is "$(share "$TRIP" fee_basis)/$(field seat_capacity)/$(field full_route_fare)" 
    "the trip's statement is 'full_van': 14 seats at the full-route fare P110"
 is "$(share "$TRIP" full_van_share)" 231.00 "its 15 % = 0.15 x 14 x 110.00 = P231.00, with nobody on the list"
 is "$(share "$TRIP" amount_due)" 356.00 "due before Start: 231.00 + the P75 ticket + the day's P50 parking"
+is "$(share "$TRIP" dcott_ticket_fee)/$(field parking_fee)" 75.00/50.00 \
+   "the dialog's lines: this trip's P75 ticket, and the P50 parking on the van's first trip of the day"
 is "$(stmt remittance_owed)/$(stmt dcott_fees)/$(stmt parking_fee)/$(stmt terminal_fees_owed)" \
    231.00/75.00/50.00/356.00 "the statement: 15 % P231.00, DCOTT P75.00, parking P50.00, fees P356.00"
 is "$(code POST /trips/$TRIP/start "" "$CT")" 409 "Start is blocked until the fees are recorded"
@@ -155,8 +157,12 @@ is "$(code PUT "/trips/$TRIP2/assignment" \
    "$PLATE takes a second trip: its last trip is paid"
 if [ "$DAY2" = "$DAY" ]; then
   is "$(share "$TRIP2" amount_due)" 306.00 "due: 231.00 + 75.00, the parking was paid this morning"
+  is "$(share "$TRIP2" dcott_ticket_fee)/$(field parking_fee)" 75.00/0.00 \
+     "its lines: its own P75 ticket and no parking, which sits on the first trip"
 else
   is "$(share "$TRIP2" amount_due)" 356.00 "due: 231.00 + 75.00 + that day's parking (past midnight)"
+  is "$(share "$TRIP2" dcott_ticket_fee)/$(field parking_fee)" 75.00/50.00 \
+     "its lines: the P75 ticket and that day's P50 parking, as its first trip"
 fi
 
 # ═══════════════════════════════════════════════ 5. the setting

@@ -67,6 +67,10 @@ class ShareOut(BaseModel):
     full_van_share: Decimal | None
     full_route_fare: Decimal | None
     seat_capacity: int
+    # This trip's DCOTT ticket, and the day's parking on the van's first
+    # trip of the day (0 on the others): the dialog's lines (2 Dec).
+    dcott_ticket_fee: Decimal = ZERO
+    parking_fee: Decimal = ZERO
     # What the Cashier should receive now: the statement's undisputed
     # balance of terminal fees (this trip's 15 % and DCOTT ticket, the
     # day's parking if unpaid, and anything the van still owes today).
@@ -168,6 +172,7 @@ async def _lines(session, condition) -> list[LineOut]:
 
 async def _share(session, trip: Trip, statement: Remittance | None) -> ShareOut:
     money = Statements(session)
+    dcott, parking = await money.trip_terminal_fees(trip, statement) if statement else (ZERO, ZERO)
     return ShareOut(
         trip_id=trip.trip_id, payment_status=trip.payment_status,
         list_locked_at=trip.list_locked_at,
@@ -178,6 +183,7 @@ async def _share(session, trip: Trip, statement: Remittance | None) -> ShareOut:
         full_route_fare=(await money.full_route_fare(trip.route_id, trip.service_date)
                          if trip.route_id else None),
         seat_capacity=trip.seat_capacity,
+        dcott_ticket_fee=dcott, parking_fee=parking,
         amount_due=await money.due(statement) if statement else ZERO,
         disputed=await money.disputed(statement) if statement else ZERO,
         operator_share_owed=statement.operator_share_owed if statement else ZERO,

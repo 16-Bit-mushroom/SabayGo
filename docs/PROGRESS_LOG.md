@@ -3191,3 +3191,24 @@ its time limit (run at 22:34). App `flutter test` 177 pass; console
 analyze adds nothing, its test passes.
 Confirmed 2 Dec at 09:40: `test_trip_ticket.py` 59 passed, 0 failed on the
 Day 1 data.
+
+## 2 Dec 2026 -- The payment dialog adds up; a late trip is "Due", not "Left"
+
+Found starting the 10:30 trip of 2 Dec in the console. The Record payment
+dialog listed only the full-van 15 % (₱762.30) above a Balance of ₱887.30,
+so ₱125 had no line. The trip's share (`GET /trips/{id}/share`) now carries
+`dcott_ticket_fee` (this trip's ticket) and `parking_fee` (the day's
+parking on the van's first trip of the day that was not voided, 0 on the
+others), from `Statements.trip_terminal_fees`. The statement still charges
+parking once a day whatever the trips; it is only *shown* on the first, as
+the trip sheet already did. The dialog (`trip_actions.dart`) lists the 15 %,
+the ticket and the parking, then whatever makes the van's balance differ:
+"Recorded earlier today" (parking paid while the van had no trip),
+"Still owed on <plate>'s other trips today", "Under dispute, not due". The
+lines always add up to the Balance. In the Dispatcher app a trip still
+Boarding after its time read "Left 2 h 31 min ago"; the countdown, shown
+only before Depart, now reads "Due … ago" (`dispatcher_trips_screen.dart`).
+Proof on scratch: test_full_van_fee 36/0 (three new checks: 75/50 on a
+first trip, 75/0 on a second, 75/50 on a first trip past midnight),
+test_terminal_fees 79/0; console and app analyze add nothing. Seen live:
+LCT-9042's dialog lists ₱762.30 + ₱75.00 + ₱50.00 = ₱887.30.

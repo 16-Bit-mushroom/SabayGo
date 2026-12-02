@@ -37,7 +37,8 @@ class PaymentFacts {
   /// One sentence on what recording does here, when it differs by page.
   final String? intro;
 
-  /// A trip's fare lines with A2Z's 15 % of each, when opened for a trip.
+  /// A trip's fee lines (the 15 %, the DCOTT ticket, the parking and what
+  /// makes the van's balance differ), adding up to the Balance; for a trip.
   final List<(String, double)> lines;
 
   double get operatorShareLeft {

@@ -405,6 +405,21 @@ class Statements:
             return ZERO
         return share_of(Decimal(fare) * trip.seat_capacity, statement.rate_pct)
 
+    async def trip_terminal_fees(self, trip: Trip, statement: Remittance) -> tuple[Decimal, Decimal]:
+        """This trip's DCOTT ticket and the parking shown on it, so the
+        Record payment dialog can itemise its balance (2 Dec). The statement
+        charges parking once a day whatever the trips; it is shown on the
+        van's first trip of the day that was not voided, as the trip sheet
+        does. A voided trip owes neither."""
+        if trip.status == TripStatus.CANCELLED.value:
+            return ZERO, ZERO
+        first = (await self.session.execute(
+            select(Trip.trip_id)
+            .where(*_trips_of(statement), Trip.status != TripStatus.CANCELLED.value)
+            .order_by(Trip.departure_datetime, Trip.trip_id).limit(1)
+        )).scalar_one_or_none()
+        return statement.dcott_ticket_fee, (statement.parking_fee if first == trip.trip_id else ZERO)
+
     async def _contested(self, lines: list[RemittanceLine]) -> set[str]:
         """The lines a dispute names, whatever became of it: its record
         needs the line as it was contested."""
