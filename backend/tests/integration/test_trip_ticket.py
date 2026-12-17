@@ -161,6 +161,10 @@ def main():
     # rule of 1 Dec is test_full_van_fee.sh.
     is_(call("PUT", "/config/policies/fee_basis", {"policy_value": "fares"}, "manager")[0], 200,
         "fee_basis 'fares', the rule of the 10 Nov ticket")
+    # And each passenger paid the fare to their own drop-off; one price per
+    # route (17 Dec) is test_one_price.sh.
+    is_(call("PUT", "/config/policies/fare_rule", {"policy_value": "by_drop_off"}, "manager")[0], 200,
+        "fare_rule 'by_drop_off', as the ticket was charged")
 
     s, op = call("POST", "/fleet/operators", {"full_name": "Arnel Bautista", "contact_number": "09171234567",
                                               "license_number": "N03-22-145678", "license_expiry": "2028-12-31"},

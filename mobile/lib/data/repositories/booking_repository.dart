@@ -27,6 +27,8 @@ class BookingSummary {
     required this.status,
     required this.paymentStatus,
     required this.canCancel,
+    this.onePrice = false,
+    this.cameraOnly = false,
     this.tripStatus = 'scheduled',
     this.paidAt,
     this.cancelReason,
@@ -48,6 +50,15 @@ class BookingSummary {
   final String boardingTerminal;
   final String alightingTerminal;
   final double fare;
+
+  /// The seat was charged the route's one price, the same for every
+  /// drop-off.
+  final bool onePrice;
+
+  /// No Dispatcher on this trip: the passenger pays the Cashier (17 Dec
+  /// 2026).
+  final bool cameraOnly;
+  String get collector => cameraOnly ? 'the Cashier' : 'the Dispatcher';
   final String status;
 
   /// The trip's own state: a paid seat is 'boarded' from Depart on and
@@ -132,6 +143,8 @@ class BookingSummary {
         boardingTerminal: j['boarding_terminal'] as String? ?? '',
         alightingTerminal: j['alighting_terminal'] as String? ?? '',
         fare: double.parse(j['fare_amount'].toString()),
+        onePrice: j['one_price'] as bool? ?? false,
+        cameraOnly: j['camera_only'] as bool? ?? false,
         status: j['status'] as String,
         tripStatus: j['trip_status'] as String? ?? 'scheduled',
         paymentStatus: j['payment_status'] as String? ?? 'unpaid',

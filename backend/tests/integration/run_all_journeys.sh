@@ -13,6 +13,9 @@ cd "$(dirname "$0")/../.."
 
 REPORT_DIR="../docs/test-reports"
 mkdir -p "$REPORT_DIR"
+# The scripts read the same variable, so a suite pointed at a scratch server
+# (with SABAYGO_DB naming its database) never reaches the live one.
+API="${SABAYGO_API:-http://127.0.0.1:8000/api/v1}"
 STAMP=$(date +%Y%m%d_%H%M%S)
 REPORT="$REPORT_DIR/journeys_${STAMP}.txt"
 QUIET=0
@@ -29,7 +32,7 @@ strip_ansi() { sed -r 's/\x1B\[[0-9;]*[mGKHfJ]//g'; }
   echo "  Generated : $(date '+%Y-%m-%d %H:%M:%S %Z')"
   echo "  Host      : $(hostname)"
   echo "  Git       : $(git rev-parse --short HEAD 2>/dev/null || echo n/a) on $(git branch --show-current 2>/dev/null || echo n/a)"
-  echo "  API       : http://127.0.0.1:8000"
+  echo "  API       : ${API%/api/v1}"
   echo
   echo "  Legend"
   echo "    PASS  assertion held"
@@ -43,7 +46,7 @@ strip_ansi() { sed -r 's/\x1B\[[0-9;]*[mGKHfJ]//g'; }
 {
   echo
   echo "PREFLIGHT"
-  if curl -sf http://127.0.0.1:8000/health >/dev/null 2>&1; then
+  if curl -sf "${API%/api/v1}/health" >/dev/null 2>&1; then
     echo "  ok    API responding"
   else
     echo "  STOP  API not running - start: uvicorn app.main:app --reload"
@@ -377,6 +380,23 @@ if [ "$QUIET" = "1" ]; then
 else
   ./tests/integration/test_van_board.sh 2>&1 | tee >(strip_ansi >> "$REPORT")
 fi
+
+# A2Z's interview, 17 Dec 2026: one price per route, the missing 15 % by the
+# camera, the 2 h 30 waiting limit, and trips with no Dispatcher.
+for rule in one_price missing_share waiting_limit camera_only; do
+  {
+    echo
+    echo "==================================================================="
+    echo "  $(echo "$rule" | tr '[:lower:]_' '[:upper:] ') (interview, 17 Dec)"
+    echo "==================================================================="
+  } | tee -a "$REPORT"
+  ( cd .. && ./db/reset-dev.sh --soon >/dev/null 2>&1 )
+  if [ "$QUIET" = "1" ]; then
+    ./tests/integration/test_${rule}.sh 2>&1 | strip_ansi >> "$REPORT"
+  else
+    ./tests/integration/test_${rule}.sh 2>&1 | tee >(strip_ansi >> "$REPORT")
+  fi
+done
 
 sleep 1   # let the tee subshells finish flushing before counting
 

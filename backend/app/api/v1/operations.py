@@ -12,8 +12,10 @@ from pydantic import BaseModel, Field
 
 from app.api.v1.deps import MANAGER, OFFICE, CurrentUser, SessionDep, require_roles
 from app.application.edge import chain
-from app.application.edge.boarding_audit import BoardingAudit, TripAudit
+from app.application.edge.boarding_audit import BoardingAudit, MissingOnTrip, TripAudit
 from app.application.edge.checking import ListCheck
+from app.application.edge.missing_share import MissingShares
+from app.application.identity.naming import display_name
 from app.application.messaging.service import STORAGE_DIR
 from app.application.operations.boarding import (
     DepartTripUseCase,
@@ -36,6 +38,9 @@ from app.infrastructure.models import PassengerEvent, Trip, User
 router = APIRouter(tags=["operations"])
 
 CREW = require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER)
+# The Cashier too, on a camera-only trip and no other: the guard checks
+# which (operations/guards.py, 049).
+STANDS_IN = require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER, Role.CASHIER)
 
 
 # ----------------------------------------------------------------- check-in
@@ -157,6 +162,8 @@ class TripStateOut(BaseModel):
     status: str
     van_id: str | None
     dispatcher_id: str | None
+    # The camera stands in for a Dispatcher; the Cashier takes the cash.
+    camera_only: bool
     plate_number: str | None
     start_mode: str | None
     start_review_status: str
@@ -178,6 +185,7 @@ def _state(trip: Trip, warnings: list[str] | None = None) -> TripStateOut:
         status=trip.status,
         van_id=trip.van_id,
         dispatcher_id=trip.dispatcher_id,
+        camera_only=bool(trip.camera_only),
         plate_number=trip.van_plate_number or (trip.van.plate_number if trip.van else None),
         start_mode=trip.start_mode,
         start_review_status=trip.start_review_status,
@@ -194,8 +202,11 @@ def _state(trip: Trip, warnings: list[str] | None = None) -> TripStateOut:
 
 
 class AssignmentIn(BaseModel):
+    """The whole assignment, not a change to it: what is left out is
+    cleared. `camera_only` in place of a Dispatcher when none is free."""
     van_id: str | None = None
     dispatcher_id: str | None = None
+    camera_only: bool = False
 
 
 @router.put("/trips/{trip_id}/assignment", response_model=TripStateOut)
@@ -206,7 +217,8 @@ async def assign(
     """Assign the van and the Dispatcher at the van's turn. The Cashier's
     assignment always works and alerts the Terminal Manager."""
     trip = await TripLifecycle(session).assign(
-        trip_id, van_id=payload.van_id, dispatcher_id=payload.dispatcher_id, by=user
+        trip_id, van_id=payload.van_id, dispatcher_id=payload.dispatcher_id,
+        camera_only=payload.camera_only, by=user,
     )
     return _state(trip)
 
@@ -304,7 +316,7 @@ class DoorCheckOut(BaseModel):
 
 @router.get("/trips/{trip_id}/door-check", response_model=DoorCheckOut)
 async def door_check(
-    trip_id: str, session: SessionDep, user: Annotated[User, Depends(CREW)],
+    trip_id: str, session: SessionDep, user: Annotated[User, Depends(STANDS_IN)],
 ) -> DoorCheckOut:
     """The camera's count aboard against the passenger list. More aboard
     than listed: list each person with a destination, or type a reason,
@@ -358,6 +370,27 @@ async def boarding_audit(session: SessionDep, date: dt.date | None = None) -> li
     return await BoardingAudit(session).day(date or app_tz.now().date())
 
 
+class MissingShareIn(BaseModel):
+    """Bill the van for the trip's missing 15 %, or clear it with a reason."""
+    bill: bool
+    reason: str | None = Field(default=None, max_length=255)
+
+
+@router.post("/trips/{trip_id}/missing-share", response_model=MissingOnTrip)
+async def decide_missing_share(
+    trip_id: str, payload: MissingShareIn, session: SessionDep,
+    user: Annotated[User, Depends(MANAGER)],
+) -> MissingOnTrip:
+    """The Terminal Manager's decision on the people the camera saw who are
+    not on the list (17 Dec 2026, `edge/missing_share.py`): once per trip,
+    after it has arrived. Billed, it joins the van's terminal fees and
+    blocks its next assignment until paid."""
+    missing = await MissingShares(session).decide(
+        trip_id, by=user, bill=payload.bill, reason=payload.reason)
+    return await BoardingAudit(session).missing_on(
+        await session.get(Trip, trip_id), missing, {user.user_id: display_name(user)})
+
+
 class ExplainIn(BaseModel):
     note: str = Field(min_length=3, max_length=255)
 
@@ -365,7 +398,7 @@ class ExplainIn(BaseModel):
 @router.post("/door-events/{event_id}/explain", response_model=UnlistedOut)
 async def explain_unlisted(
     event_id: str, payload: ExplainIn, session: SessionDep,
-    user: Annotated[User, Depends(CREW)],
+    user: Annotated[User, Depends(STANDS_IN)],
 ) -> UnlistedOut:
     """A reason for a boarding that is not on the list, kept with who and
     when. To list the person instead, log the walk-in with `for_event_id`."""
@@ -437,9 +470,10 @@ async def end_move(
 
 
 @router.post("/trips/{trip_id}/arrive", response_model=TripStateOut,
-             dependencies=[Depends(CREW)])
+             dependencies=[Depends(STANDS_IN)])
 async def arrive(trip_id: str, session: SessionDep, user: CurrentUser) -> TripStateOut:
-    """The Dispatcher taps Arrived: the trip is completed."""
+    """The Dispatcher taps Arrived: the trip is completed. The Cashier does
+    on a camera-only trip."""
     await assert_assigned_to_trip(session, trip_id=trip_id, user=user)
     return _state(await TripLifecycle(session).arrive(trip_id))
 

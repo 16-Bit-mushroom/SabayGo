@@ -80,8 +80,9 @@ class CheckoutOut(BaseModel):
     checkout_id: str
     van_id: str
     plate_number: str
-    dispatcher_id: str
-    dispatcher_name: str
+    # None when it went out with a camera-only trip (049).
+    dispatcher_id: str | None
+    dispatcher_name: str | None
     checked_out_by: str
     checked_out_at: dt.datetime
 
@@ -93,9 +94,13 @@ class CountingForOut(BaseModel):
     trip_id: str
     departure_datetime: dt.datetime
     label: str
+    # The trip's route, which the camera is named after ("Camera · Ecoland –
+    # Cotabato"): read from the trip, so it follows the van to its next one.
+    route_name: str | None
     status: str
     dispatcher_id: str | None
     dispatcher_name: str | None
+    camera_only: bool
 
 
 class DeviceOut(BaseModel):
@@ -135,14 +140,15 @@ async def _open_checkouts(session, device_ids: list[str]) -> dict[str, CheckoutO
         select(DeviceCheckout, Van.plate_number, StaffProfile.first_name,
                StaffProfile.last_name)
         .join(Van, Van.van_id == DeviceCheckout.van_id)
-        .join(StaffProfile, StaffProfile.user_id == DeviceCheckout.dispatcher_id)
+        .outerjoin(StaffProfile, StaffProfile.user_id == DeviceCheckout.dispatcher_id)
         .where(DeviceCheckout.device_id.in_(device_ids),
                DeviceCheckout.returned_at.is_(None))
     )
     return {
         c.device_id: CheckoutOut(
             checkout_id=c.checkout_id, van_id=c.van_id, plate_number=plate,
-            dispatcher_id=c.dispatcher_id, dispatcher_name=f"{first} {last}",
+            dispatcher_id=c.dispatcher_id,
+            dispatcher_name=f"{first} {last}" if first else None,
             checked_out_by=c.checked_out_by, checked_out_at=c.checked_out_at,
         )
         for c, plate, first, last in result.all()
@@ -172,12 +178,15 @@ async def _out(session, devices: list[EdgeDevice]) -> list[DeviceOut]:
 
 
 async def _counting_for(session, trip: Trip) -> CountingForOut:
-    label = trip.trip_label or (await session.get(Route, trip.route_id)).route_name
+    route = trip.route.route_name if trip.route else None
+    label = trip.trip_label or route or "Van rental"
     who = await session.get(StaffProfile, trip.dispatcher_id) if trip.dispatcher_id else None
     return CountingForOut(
         trip_id=trip.trip_id, departure_datetime=trip.departure_datetime, label=label,
+        route_name=route,
         status=trip.status, dispatcher_id=trip.dispatcher_id,
         dispatcher_name=f"{who.first_name} {who.last_name}" if who else None,
+        camera_only=bool(trip.camera_only),
     )
 
 
@@ -236,7 +245,8 @@ async def reissue_token(device_id: str, session: SessionDep) -> DeviceWithToken:
 async def check_out(
     device_id: str, payload: CheckoutIn, session: SessionDep, user: CurrentUser
 ) -> CheckoutResult:
-    """Record a phone leaving the office with a trip's van and Dispatcher."""
+    """Record a phone leaving the office with a trip's van and Dispatcher,
+    or with the van alone on a camera-only trip."""
     device = await _device(session, device_id)
     if device.status == "retired":
         raise ConflictError("This phone is retired.")
@@ -249,7 +259,7 @@ async def check_out(
             raise NotFoundError("Trip not found.")
         if trip.status in (TripStatus.CANCELLED.value, TripStatus.COMPLETED.value):
             raise ConflictError("That trip has ended or was voided. Pick another.")
-        if trip.van_id is None or trip.dispatcher_id is None:
+        if trip.van_id is None or (trip.dispatcher_id is None and not trip.camera_only):
             raise ConflictError(
                 "Give the trip a van and a Dispatcher on Trips first: the phone goes with them."
             )
@@ -259,11 +269,12 @@ async def check_out(
     van = await session.get(Van, van_id)
     if van is None:
         raise NotFoundError("Van not found.")
-    dispatcher = await session.get(User, dispatcher_id)
-    if dispatcher is None or dispatcher.role != Role.DISPATCHER.value:
-        raise NotFoundError("Dispatcher not found.")
-    if dispatcher.account_status != "active":
-        raise ConflictError(f"That Dispatcher's account is {dispatcher.account_status}.")
+    if dispatcher_id is not None:  # None on a camera-only trip
+        dispatcher = await session.get(User, dispatcher_id)
+        if dispatcher is None or dispatcher.role != Role.DISPATCHER.value:
+            raise NotFoundError("Dispatcher not found.")
+        if dispatcher.account_status != "active":
+            raise ConflictError(f"That Dispatcher's account is {dispatcher.account_status}.")
     other = (await session.execute(
         select(DeviceCheckout.checkout_id).where(
             DeviceCheckout.van_id == van.van_id, DeviceCheckout.returned_at.is_(None)
@@ -278,7 +289,7 @@ async def check_out(
         checkout_id=str(uuid.uuid4()),
         device_id=device_id,
         van_id=van.van_id,
-        dispatcher_id=dispatcher.user_id,
+        dispatcher_id=dispatcher_id,
         checked_out_by=user.user_id,
         checked_out_at=_now(),
     ))

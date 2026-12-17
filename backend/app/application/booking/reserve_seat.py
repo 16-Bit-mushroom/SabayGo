@@ -212,7 +212,8 @@ class ReserveSeatUseCase:
 
     # ------------------------------------------------------------------
     async def _resolve_fare(self, trip: Trip, segment: Segment) -> Decimal:
-        """The approved terminal-to-terminal fare, cash or app alike.
+        """The route's approved fare, cash or app alike: one price for
+        every drop-off, or by drop-off (`FareRepository`, `fare_rule`).
 
         Nobody sets a fare by hand: a declared cash fare the Dispatcher
         could price would let the declared income be whatever they said.

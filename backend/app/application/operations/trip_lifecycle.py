@@ -15,12 +15,17 @@ Who may do what is the API's guard (brief 3); the rules are here:
                while the van owes terminal fees on any statement, unless
                the Terminal Manager overrode this trip's payment block
                (rule 2). A Cashier's assignment alerts the Terminal Manager.
+               With no Dispatcher free, the van and its camera alone
+               (`camera_only`, 049): the Cashier then takes the cash, and
+               the trip starts only while that camera is live.
   override     Terminal Manager only, with a written reason: lifts the
                payment block of this one trip, for its assignment and its
                Start ([ASSUMED] one override covers both).
   start        Cashier or Terminal Manager, from `start_opens_minutes`
-               before departure, once a van and a Dispatcher are assigned
-               and the trip's statement owes nothing -- the Dispatcher
+               before departure -- or from the opening of loading, 2 h 30
+               before it, once every seat is paid (`waiting`) -- once a
+               van and a Dispatcher (or the camera only) are assigned and
+               the trip's statement owes nothing -- the Dispatcher
                handed the terminal fees over (the 15 %, the trip's DCOTT
                ticket, the day's parking) and the Cashier recorded them
                (`finance.statement`) -- or after an override (rule 5).
@@ -71,6 +76,7 @@ from app.application.finance.statement import ZERO, Statements
 from app.application.notifications.service import NotificationService, trip_label
 from app.application.operations.boarding import DepartTripUseCase
 from app.application.operations.special_trips import close_rental, rental_of
+from app.application.operations.waiting import WaitingLimit, paid_seats
 from app.application.scheduling.conflicts import ScheduleConflictChecker
 from app.core import timezone as app_tz
 from app.core.exceptions import ConflictError, NotFoundError
@@ -84,6 +90,7 @@ from app.domain.enums import (
     TripStatus,
 )
 from app.infrastructure.models import (
+    AssistedPickup,
     Booking,
     DeviceCheckout,
     NonPassengerMove,
@@ -127,13 +134,17 @@ class TripLifecycle:
     # ------------------------------------------------------------ assign
     async def assign(
         self, trip_id: str, *, van_id: str | None, dispatcher_id: str | None, by: User,
+        camera_only: bool = False,
     ) -> Trip:
-        """Assign the van and the Dispatcher at the van's turn (rule 2).
+        """Assign the van and the Dispatcher at the van's turn (rule 2), or
+        the van and its camera alone when no Dispatcher is free (049).
 
         The assignment is replaced as a whole. Before the start only:
         after it, the van is changed by the Terminal Manager with a reason.
         """
-        if van_id is None and dispatcher_id is None:
+        if camera_only and dispatcher_id is not None:
+            raise ConflictError("Choose a Dispatcher or the camera only, not both.")
+        if van_id is None and dispatcher_id is None and not camera_only:
             raise ConflictError("Choose a van, a Dispatcher, or both.")
         trip = await self._locked(trip_id)
         if trip.status != TripStatus.SCHEDULED.value:
@@ -141,12 +152,14 @@ class TripLifecycle:
                 f"This trip is {trip.status}. Only the Terminal Manager changes "
                 "the van of a started trip, with a reason."
             )
-        await self._assign(trip, van_id=van_id, dispatcher_id=dispatcher_id, by=by)
+        await self._assign(trip, van_id=van_id, dispatcher_id=dispatcher_id, by=by,
+                           camera_only=camera_only)
         await self.session.commit()
         return trip
 
     async def _assign(
         self, trip: Trip, *, van_id: str | None, dispatcher_id: str | None, by: User,
+        camera_only: bool,
     ) -> None:
         if van_id is not None:
             van = await self._assignable_van(van_id)
@@ -160,12 +173,17 @@ class TripLifecycle:
                     )
         if dispatcher_id is not None:
             await self._assignable_dispatcher(dispatcher_id)
+        if camera_only:
+            await self._can_go_without_dispatcher(trip)
         await self._no_clash(trip, van_id=van_id, dispatcher_id=dispatcher_id)
 
         now = _now()
         left_van = trip.van_id
         trip.van_id = van_id
         trip.dispatcher_id = dispatcher_id
+        trip.camera_only = camera_only
+        if camera_only:
+            trip.crew_aboard = 0  # nobody rides as crew
         trip.assigned_by = by.user_id
         trip.assigned_at = now
         trip.updated_at = now
@@ -184,7 +202,7 @@ class TripLifecycle:
                 title="Assignment by Cashier",
                 message=(f"{await self._name(by.user_id)} assigned "
                          f"{trip.van.plate_number if trip.van else 'no van'} and "
-                         f"{await self._name(dispatcher_id) if dispatcher_id else 'no Dispatcher'} "
+                         f"{await self._name(dispatcher_id) if dispatcher_id else 'the camera only (no Dispatcher)' if camera_only else 'no Dispatcher'} "
                          f"to {trip_label(trip)}. You can change it before the start."),
                 roles=(Role.TERMINAL_MANAGER,),
             )
@@ -198,20 +216,31 @@ class TripLifecycle:
             raise ConflictError(f"This trip is already {trip.status}.")
 
         now = _now()
-        opens_minutes = await self.policies.get_int("start_opens_minutes")
-        opens = trip.departure_datetime - timedelta(minutes=opens_minutes)
+        waiting = WaitingLimit(self.session)
+        paid = (await paid_seats(self.session, [trip.trip_id])).get(trip.trip_id, 0)
+        opens = await waiting.start_opens(trip, paid=paid)
         if now < opens:
+            loading = await waiting.loading_opens(trip)
+            if loading is None:
+                raise ConflictError(f"Start opens at {opens:%H:%M}.")
+            if paid >= trip.seat_capacity:
+                raise ConflictError(f"All {paid} seats are paid. Loading opens at {opens:%H:%M}.")
             raise ConflictError(
-                f"Start opens at {opens:%H:%M}, {opens_minutes} minutes before departure."
+                f"Start opens at {opens:%H:%M}, or earlier once all {trip.seat_capacity} seats "
+                f"are paid: {paid} {'is' if paid == 1 else 'are'} now."
             )
 
         if van_id is not None and van_id != trip.van_id:
-            await self._assign(trip, van_id=van_id, dispatcher_id=trip.dispatcher_id, by=by)
-        if trip.van_id is None or trip.dispatcher_id is None:
+            await self._assign(trip, van_id=van_id, dispatcher_id=trip.dispatcher_id, by=by,
+                               camera_only=trip.camera_only)
+        if trip.van_id is None or (trip.dispatcher_id is None and not trip.camera_only):
             raise ConflictError("Assign a van and a Dispatcher before starting this trip.")
         # Confirming the van: it must still be on the roster and validated.
         await self._assignable_van(trip.van_id)
-        await self._assignable_dispatcher(trip.dispatcher_id)
+        if trip.camera_only:
+            await self._camera_is_watching(trip)
+        else:
+            await self._assignable_dispatcher(trip.dispatcher_id)
         # A rental's fee comes first (2.5); no override lifts it.
         rental = await rental_of(self.session, trip.trip_id) if trip.is_special_trip else None
         if rental is not None and rental.payment_status != "paid":
@@ -228,8 +257,11 @@ class TripLifecycle:
             if due > 0:
                 raise ConflictError(
                     f"₱{due:,.2f} of terminal fees is due: the 15 %, the DCOTT ticket "
-                    "and the day's parking. The Dispatcher hands it to the Cashier, who "
-                    "records it; or the Terminal Manager overrides with a written reason."
+                    "and the day's parking. "
+                    + ("The Cashier records it from the cash taken"
+                       if trip.camera_only else
+                       "The Dispatcher hands it to the Cashier, who records it")
+                    + "; or the Terminal Manager overrides with a written reason."
                 )
 
         warnings = await self._begin(trip, mode=StartMode.MANUAL, by=by, now=now)
@@ -299,12 +331,13 @@ class TripLifecycle:
 
         warnings = await self._begin(trip, mode=StartMode.AUTO_ASSIGNED, by=None, now=_now())
         detail = [f"Nobody started it: {why}. It is left off the daily statement until you review it."]
-        if trip.dispatcher_id is None:
+        unattended = trip.dispatcher_id is None and not trip.camera_only
+        if unattended:
             detail.append("No Dispatcher was assigned.")
         await self.notifications.notify_trip(
             trip=trip, type="unconfirmed_trip_start",
             title="Unconfirmed trip start"
-                  + (" · No Dispatcher" if trip.dispatcher_id is None else ""),
+                  + (" · No Dispatcher" if unattended else ""),
             message=f"{trip_label(trip)} was started by the system. " + " ".join(detail + warnings),
             roles=(Role.TERMINAL_MANAGER,),
         )
@@ -313,7 +346,7 @@ class TripLifecycle:
         return trip
 
     async def detected_start(
-        self, *, van: Van, origin_terminal_id: str, at: datetime, dispatcher_id: str,
+        self, *, van: Van, origin_terminal_id: str, at: datetime, dispatcher_id: str | None,
     ) -> Trip | None:
         """A checked-out phone saw boardings and its van leave a terminal,
         and the van has no trip at that time (rule 7, 'auto_detected').
@@ -356,7 +389,11 @@ class TripLifecycle:
 
         # Assigned by the system, so no assigned_by: the review names the person.
         trip.van_id = van.van_id
-        trip.dispatcher_id = trip.dispatcher_id or dispatcher_id
+        # The phone's Dispatcher goes with it; a phone out with a van alone
+        # has none, and its trip is the camera's (049).
+        if not trip.camera_only:
+            trip.dispatcher_id = trip.dispatcher_id or dispatcher_id
+            trip.camera_only = trip.dispatcher_id is None
         await self.session.flush()
         warnings = await self._begin(trip, mode=StartMode.AUTO_DETECTED, by=None, now=at)
         await self.notifications.notify_trip(
@@ -661,6 +698,46 @@ class TripLifecycle:
                 "This Dispatcher is not validated. The Terminal Manager validates them first."
             )
         return user
+
+    async def _can_go_without_dispatcher(self, trip: Trip) -> None:
+        """What only a Dispatcher can do rules the camera out: a home pickup
+        is a stop at a gate with someone to find, and a rental's customer
+        pays the Dispatcher."""
+        if trip.route_id is None:
+            raise ConflictError("A van rental needs a Dispatcher: they take its fee.")
+        waiting = (await self.session.execute(
+            select(func.count()).select_from(AssistedPickup).where(
+                AssistedPickup.trip_id == trip.trip_id,
+                AssistedPickup.status.in_(("requested", "activated")),
+            )
+        )).scalar_one()
+        if waiting:
+            raise ConflictError(
+                "This trip has a home pickup, which needs a Dispatcher to fetch the passenger.")
+
+    async def _camera_is_watching(self, trip: Trip) -> None:
+        """With no Dispatcher the camera is the only check on the van, so a
+        camera-only trip starts only while it is live. This is the one
+        place a phone stops a trip: everywhere else a silent one marks the
+        trip Unaudited and the service goes on (brief 4.4), because a
+        person is still aboard to keep the list."""
+        # Imported here: the van board reads the tracking service, which
+        # starts trips through this module.
+        from app.application.operations.van_board import door_camera
+
+        camera, seen = await door_camera(self.session, trip.van_id)
+        if camera == "live":
+            return
+        plate = trip.van.plate_number
+        why = {
+            "no_phone": f"no phone is out with {plate}",
+            "silent": f"the phone in {plate} is not reporting",
+            "lens_blocked": f"the camera in {plate} is blocked or not working",
+        }[camera]
+        raise ConflictError(
+            f"This trip has no Dispatcher, so its camera must be on before it starts, and {why}. "
+            "Fix the camera, or assign a Dispatcher."
+        )
 
     async def _no_clash(
         self, trip: Trip, *, van_id: str | None, dispatcher_id: str | None,

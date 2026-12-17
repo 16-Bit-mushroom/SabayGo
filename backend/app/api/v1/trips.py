@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.v1.deps import CurrentUser, SessionDep, require_roles
+from app.application.operations.waiting import WaitingLimit, paid_seats
 from app.core import timezone as app_tz
 from app.core.exceptions import NotFoundError, PolicyViolationError
 from app.domain.enums import Role, TripStatus
@@ -65,9 +66,13 @@ class TripSummary(BaseModel):
     boarding_terminal: str
     alighting_terminal: str
     fare_amount: Decimal
+    # The fare is the route's one price, the same for every drop-off (045).
+    one_price: bool
     seats_available: int
     plate_number: str | None
     is_special_trip: bool
+    # No Dispatcher: the passenger pays the Cashier (049).
+    camera_only: bool
 
 
 class TerminalOut(BaseModel):
@@ -240,6 +245,8 @@ async def search_trips(
                 boarding_terminal=stop_names.get((trip.route_id, boarding_stop), ""),
                 alighting_terminal=stop_names.get((trip.route_id, alighting_stop), ""),
                 fare_amount=fare,
+                one_price=await fares.one_price(),
+                camera_only=bool(trip.camera_only),
                 seats_available=available,
                 plate_number=trip.van.plate_number if trip.van else None,
                 is_special_trip=trip.is_special_trip,
@@ -278,6 +285,10 @@ class AssignedTrip(BaseModel):
     payment_status: str
     crew_aboard: bool
     rental: RentalOut | None
+    # The waiting limit (17 Dec): loading opens 2 h 30 before the trip time,
+    # when the van must leave; with every seat paid it may leave early.
+    loading_opens_at: dt.datetime | None
+    paid: int
 
 
 @router.get(
@@ -328,6 +339,9 @@ async def assigned_trips(session: SessionDep, user: CurrentUser) -> list[Assigne
         select(SpecialTripRequest).where(SpecialTripRequest.trip_id.in_([t.trip_id for t in trips]))
     )).scalars()} if trips else {}
 
+    waiting = WaitingLimit(session)
+    paid = await paid_seats(session, [t.trip_id for t in trips])
+
     def operator(t: Trip) -> tuple[str | None, str | None]:
         if t.driver_name:
             return t.driver_name, t.driver_license_no
@@ -351,6 +365,8 @@ async def assigned_trips(session: SessionDep, user: CurrentUser) -> list[Assigne
             crew_aboard=bool(t.crew_aboard),
             rental=RentalOut.model_validate(rentals[t.trip_id], from_attributes=True)
             if t.trip_id in rentals else None,
+            loading_opens_at=await waiting.loading_opens(t),
+            paid=paid.get(t.trip_id, 0),
         )
         for t in trips
     ]
@@ -380,7 +396,9 @@ class TripFareOut(BaseModel):
 @router.get(
     "/{trip_id}/fares",
     response_model=list[TripFareOut],
-    dependencies=[Depends(require_roles(Role.DISPATCHER))],
+    # The Cashier and the Terminal Manager list a walk-in on a camera-only
+    # trip, and show its fare first too.
+    dependencies=[Depends(require_roles(Role.DISPATCHER, Role.CASHIER, Role.TERMINAL_MANAGER))],
 )
 async def trip_fares(trip_id: str, session: SessionDep) -> list[TripFareOut]:
     """The fare for every stop pair on this trip's route, for the crew.

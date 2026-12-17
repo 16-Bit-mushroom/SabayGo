@@ -76,6 +76,8 @@ class SessionOut(BaseModel):
     van_id: str | None
     plate_number: str | None
     dispatcher_name: str | None
+    # The route of the trip it counts for: what this camera is named after.
+    route_name: str | None
     # Count from the van's assignment until it arrives; pause otherwise,
     # and ask again (rule 13). The way back is not counted.
     counting: bool
@@ -90,7 +92,7 @@ async def edge_session(session: SessionDep, device: Device) -> SessionOut:
         select(DeviceCheckout, Van.plate_number, Van.door_layout,
                StaffProfile.first_name, StaffProfile.last_name)
         .join(Van, Van.van_id == DeviceCheckout.van_id)
-        .join(StaffProfile, StaffProfile.user_id == DeviceCheckout.dispatcher_id)
+        .outerjoin(StaffProfile, StaffProfile.user_id == DeviceCheckout.dispatcher_id)
         .where(DeviceCheckout.device_id == device.device_id,
                DeviceCheckout.returned_at.is_(None))
     )).first()
@@ -104,7 +106,8 @@ async def edge_session(session: SessionDep, device: Device) -> SessionOut:
         heartbeat_gap_seconds=await PolicyRepository(session).get_int("heartbeat_gap_seconds"),
         van_id=checkout.van_id if checkout else None,
         plate_number=plate,
-        dispatcher_name=f"{first} {last}" if checkout else None,
+        dispatcher_name=f"{first} {last}" if first else None,
+        route_name=trip.route.route_name if trip and trip.route else None,
         counting=trip is not None,
         trip_id=trip.trip_id if trip else None,
         door_layout=layout,

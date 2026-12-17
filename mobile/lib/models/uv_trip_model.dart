@@ -13,6 +13,8 @@ class UvTripModel {
     required this.alightingStop,
     required this.availableSeats,
     required this.approximateFare,
+    this.onePrice = false,
+    this.cameraOnly = false,
     this.estimatedArrivalTime,
     this.totalSeats = 14,
     this.operatorName,
@@ -53,6 +55,15 @@ class UvTripModel {
   final String? plateNumber;
 
   final double approximateFare;
+
+  /// The fare is the route's one price, the same wherever the passenger
+  /// gets off (17 Dec 2026).
+  final bool onePrice;
+
+  /// No Dispatcher on this trip: the passenger pays the Cashier (17 Dec
+  /// 2026).
+  final bool cameraOnly;
+  String get collector => cameraOnly ? 'the Cashier' : 'the Dispatcher';
   final TripStatus status;
   final bool isLastTrip;
   final bool isSpecialTrip;
@@ -94,6 +105,8 @@ class UvTripModel {
       alightingStop: alighting,
       availableSeats: seats,
       approximateFare: double.parse(j['fare_amount'].toString()),
+      onePrice: j['one_price'] as bool? ?? false,
+      cameraOnly: j['camera_only'] as bool? ?? false,
       plateNumber: j['plate_number'] as String?,
       isSpecialTrip: j['is_special_trip'] as bool? ?? false,
       status: seats <= 0 ? TripStatus.full : TripStatus.scheduled,
@@ -115,6 +128,8 @@ class UvTripModel {
       operatorName: operatorName,
       plateNumber: plateNumber,
       approximateFare: approximateFare,
+      onePrice: onePrice,
+      cameraOnly: cameraOnly,
       status: status ?? this.status,
       isLastTrip: isLastTrip,
       isSpecialTrip: isSpecialTrip,

@@ -14,10 +14,10 @@ needs. The purposes, and so the rule:
 - **A passenger** sees the van of a trip they hold a seat on (confirmed,
   checked in or boarded; not cancelled, not a no-show) while it is
   boarding or on the road, and -- since 1 Dec -- **every van on the road**
-  on a route, with its seats left (`road.py`): its 15 % was paid at the
-  terminal for a full van, so a person waiting by the road may flag it
-  down and pay the driver. Its position only: the trail stays with the
-  seat holders. A rental is private hire and is not shown.
+  on a route (`road.py`). Its position only: the trail stays with the
+  seat holders, and since 17 Dec no seat count goes with it, because a
+  driver may not take fares on the road. A rental is private hire and is
+  not shown.
   Before boarding there is nothing to watch; after arrival the reason to
   watch is gone, so the trail goes with it.
 - **Nobody signed out** sees any van.
@@ -53,7 +53,7 @@ async def ensure_can_see_van(session: AsyncSession, user: User, trip_id: str, *,
                              trail: bool = False) -> None:
     """Return quietly when `user` may see this trip's van; raise otherwise.
     `trail`: the GPS trail, which a van on the road does not open to every
-    passenger -- its position is enough to flag it down."""
+    passenger -- its position is enough."""
     if user.role in SEES_EVERY_VAN:
         return
     if user.role != Role.PASSENGER.value:

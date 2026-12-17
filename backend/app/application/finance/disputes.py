@@ -11,8 +11,9 @@ dispute over their own earlier decision, since there is no third role
 What can be disputed, and until when:
   - a driving flag, after the trip too, while the trip's GPS readings
     are kept (T10). It withholds nothing (amount_disputed 0.00);
-  - a fare line, no longer (1 Dec 2026, the owner's decision): the 15 %
-    is fixed on a full van, so no line changes it. Until then a line could
+  - a fare line, no longer (1 Dec 2026, the owner's decision, kept when
+    the 15 % went back to the passengers on 17 Dec): the list is corrected
+    by the Dispatcher before the fees are paid. Until then a line could
     be disputed until the Cashier recorded a payment covering it (T11);
     those disputes keep their records, and the rules below still decide
     and count them.
@@ -95,8 +96,8 @@ class Disputes:
         with the office up front). Fare-line disputes recorded before then
         keep their records and decisions."""
         raise ConflictError(
-            "A fare line can no longer be disputed: the 15 % is fixed on a full van. "
-            "Only a driving flag can be disputed."
+            "A fare line can no longer be disputed: the Dispatcher corrects the passenger "
+            "list before the fees are paid. Only a driving flag can be disputed."
         )
 
     async def raise_on_flag(self, driving_event_id: str, *, by: User, statement: str) -> Dispute:

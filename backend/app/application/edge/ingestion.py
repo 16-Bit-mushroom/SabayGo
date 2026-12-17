@@ -395,7 +395,7 @@ class EdgeIngestion:
                 DeviceCheckout.van_id == van_id,
                 DeviceCheckout.checked_out_at <= fix.recorded_at,
             ).order_by(DeviceCheckout.checked_out_at.desc()).limit(1)
-        )).scalar_one()
+        )).scalar_one()  # the row is there; its Dispatcher may be None (049)
         trip = await TripLifecycle(self.session).detected_start(
             van=await self.session.get(Van, van_id),
             origin_terminal_id=terminal.terminal_id,

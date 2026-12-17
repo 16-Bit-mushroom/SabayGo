@@ -36,10 +36,10 @@ class TerminalStop {
 
 /// One bookable departure for a specific journey.
 ///
-/// Fare and availability are properties of the *segment*, not the trip:
-/// Ecoland→Digos and Ecoland→Cotabato on the same van have different
-/// prices and can have different space. That is why the search requires
-/// both stops.
+/// Fare and availability are asked for a *segment*, not the trip, which is
+/// why the search requires both stops. Under A2Z's one price per route
+/// ([onePrice], 17 Dec 2026) every drop-off costs the same; under fares by
+/// drop-off, Ecoland→Digos and Ecoland→Cotabato differ.
 class TripSummary {
   const TripSummary({
     required this.tripId,
@@ -52,6 +52,8 @@ class TripSummary {
     required this.fare,
     required this.spacesAvailable,
     required this.isSpecialTrip,
+    this.onePrice = false,
+    this.cameraOnly = false,
     this.tripLabel,
     this.plateNumber,
   });
@@ -65,6 +67,12 @@ class TripSummary {
   final String boardingTerminal;
   final String alightingTerminal;
   final double fare;
+
+  /// The fare is the route's one price, whatever the drop-off.
+  final bool onePrice;
+
+  /// No Dispatcher on this trip: the passenger pays the Cashier.
+  final bool cameraOnly;
   final int spacesAvailable;
   final String? plateNumber;
   final bool isSpecialTrip;
@@ -87,6 +95,8 @@ class TripSummary {
         // Money crosses the wire as a decimal string so it is not
         // rounded by JSON's double. Parsed once, here.
         fare: double.parse(j['fare_amount'].toString()),
+        onePrice: j['one_price'] as bool? ?? false,
+        cameraOnly: j['camera_only'] as bool? ?? false,
         spacesAvailable: j['seats_available'] as int? ?? 0,
         plateNumber: j['plate_number'] as String?,
         isSpecialTrip: j['is_special_trip'] as bool? ?? false,

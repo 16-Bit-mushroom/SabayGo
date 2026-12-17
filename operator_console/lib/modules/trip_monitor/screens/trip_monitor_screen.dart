@@ -13,6 +13,7 @@ import '../../../viewmodels/auth_provider.dart';
 import '../../../data/repositories/fleet_repository.dart';
 import '../../../data/repositories/money_repository.dart';
 import '../add_trips.dart';
+import '../counter_panel.dart';
 import '../post_trip_box.dart';
 import '../trip_actions.dart';
 import '../trip_lifecycle_panel.dart';
@@ -28,7 +29,9 @@ import '../trip_sheet.dart';
 ///
 /// The passenger list is the SAME endpoint the Dispatcher's app reads, so
 /// the office and the van door never show two lists; its names are the
-/// Dispatcher's and the Terminal Manager's (the Cashier sees counts).
+/// Dispatcher's and the Terminal Manager's. The Cashier sees counts, except
+/// on a trip with no Dispatcher, where the cash is theirs to take
+/// (`CounterPanel`).
 /// Stops are named from the trip's own stop list (`GET /trips/{id}/stops`).
 class TripMonitorScreen extends StatefulWidget {
   const TripMonitorScreen({super.key});
@@ -517,6 +520,10 @@ class _TripDetail extends StatelessWidget {
                 : 'Phone reporting${t.phoneBatteryPct != null ? ', battery ${t.phoneBatteryPct} %' : ''}';
 
     return ListView(padding: const EdgeInsets.all(AppSpacing.xl), children: [
+      if (waitWords(t, full: true) case (final words, final colour)?) ...[
+        FactLine(Icons.hourglass_bottom_outlined, words, colour: colour),
+        const SizedBox(height: AppSpacing.md),
+      ],
       // The door camera: what the list says beside what the phone counted.
       Container(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -582,7 +589,12 @@ class _TripDetail extends StatelessWidget {
                 line('Operator\'s share', money!.operatorShare),
               ]),
       ),
-      if (readsList) ...[
+      // With no Dispatcher the cash is taken here, so the list is worked,
+      // not only read.
+      if (t.cameraOnly) ...[
+        const SizedBox(height: AppSpacing.lg),
+        CounterPanel(trip: t, stopNames: stopNames, onChanged: onLifecycleChanged),
+      ] else if (readsList) ...[
         const SizedBox(height: AppSpacing.lg),
         Panel(
           title: m == null ? 'Passenger list' : 'Passenger list (${m.passengers.length})',
@@ -628,12 +640,13 @@ class _Assign extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = trip;
     final text = Theme.of(context).textTheme;
-    final current = van ? t.vanId : t.dispatcherId;
+    final current = van ? t.vanId : t.dispatcherChoice;
     final items = <(String, String)>[
       if (van)
         for (final v in roster?.$1 ?? const <Van>[]) (v.vanId, '${v.plateNumber}, ${v.operatorName ?? 'no operator'}')
       else
         for (final d in roster?.$2 ?? const <StaffMember>[]) (d.userId, d.fullName),
+      if (!van) (cameraOnlyId, cameraOnlyLabel),
     ];
     if (current != null && !items.any((i) => i.$1 == current)) {
       items.add((current, van ? (t.plateNumber ?? 'Van') : (t.dispatcherName ?? 'Dispatcher')));
@@ -647,7 +660,7 @@ class _Assign extends StatelessWidget {
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           decoration: BoxDecoration(color: AppColors.surfaceSunken, borderRadius: BorderRadius.circular(AppRadius.sm)),
-          child: Text((van ? t.plateNumber : t.dispatcherName) ?? '—',
+          child: Text((van ? t.plateNumber : t.cameraOnly ? cameraOnlyLabel : t.dispatcherName) ?? '—',
               style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
         )
       else

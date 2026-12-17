@@ -67,21 +67,31 @@ class PhoneTrip {
     required this.status,
     required this.dispatcherId,
     required this.dispatcherName,
+    this.routeName,
+    this.cameraOnly = false,
   });
   final String tripId;
   final DateTime departure;
   final String label;
+
+  /// The trip's route: what its camera is named after.
+  final String? routeName;
   final String status;
   final String? dispatcherId;
   final String? dispatcherName;
+
+  /// The trip has no Dispatcher: this camera is the only check on its van.
+  final bool cameraOnly;
 
   factory PhoneTrip.fromJson(Map<String, dynamic> j) => PhoneTrip(
         tripId: j['trip_id'] as String,
         departure: DateTime.parse(j['departure_datetime'] as String),
         label: j['label'] as String,
+        routeName: j['route_name'] as String?,
         status: j['status'] as String,
         dispatcherId: j['dispatcher_id'] as String?,
         dispatcherName: j['dispatcher_name'] as String?,
+        cameraOnly: j['camera_only'] as bool? ?? false,
       );
 }
 
@@ -93,17 +103,23 @@ class PhoneCheckout {
     required this.at,
   });
   final String plateNumber;
-  final String dispatcherId;
-  final String dispatcherName;
+  /// Null when it went out with a camera-only trip.
+  final String? dispatcherId;
+  final String? dispatcherName;
   final DateTime at;
 
   factory PhoneCheckout.fromJson(Map<String, dynamic> j) => PhoneCheckout(
         plateNumber: j['plate_number'] as String,
-        dispatcherId: j['dispatcher_id'] as String,
-        dispatcherName: j['dispatcher_name'] as String,
+        dispatcherId: j['dispatcher_id'] as String?,
+        dispatcherName: j['dispatcher_name'] as String?,
         at: DateTime.parse(j['checked_out_at'] as String),
       );
 }
+
+/// A camera carries the name of the route its van is on now ("Camera ·
+/// Ecoland - Cotabato City", A2Z's interview, 17 Dec 2026), read from the
+/// trip, so the name follows the van to its next route.
+String cameraName(String? routeName) => routeName == null ? 'Camera' : 'Camera · $routeName';
 
 /// The phone pool (brief 5.5): the Terminal Manager adds and retires; the
 /// office checks a phone out to a Dispatcher and van and takes it back.

@@ -155,6 +155,20 @@ void main() {
     expect(find.text("I'm here to pay"), findsOneWidget);
   });
 
+  testWidgets('reservation · no Dispatcher on the trip: the app says the Cashier, everywhere', (tester) async {
+    for (final state in ['reserved, unpaid', 'here to pay', 'paid']) {
+      final json = {...reservations[state]!, 'camera_only': true};
+      final api = server((p) => p == '/bookings/${json['booking_id']}' ? json : null);
+      await pumpScreen(tester, wrap(api, ReservationScreen.fromBooking(
+          key: ValueKey(state), booking: BookingSummary.fromJson(json))));
+      await settle(tester);
+      expect(find.textContaining('Dispatcher', skipOffstage: false), findsNothing, reason: state);
+      if (state != 'paid') {
+        expect(find.textContaining('the Cashier', skipOffstage: false), findsWidgets, reason: state);
+      }
+    }
+  });
+
   // ── Trips ──────────────────────────────────────────────────────────────
   screenCase('trips · next, also booked, past and cancelled', () {
     final api = server((p) => p == '/bookings/mine'
@@ -253,30 +267,29 @@ void main() {
   });
 
   // ── Vans on the road (1 Dec) ───────────────────────────────────────────
-  Map<String, Object?> roadVan(String id, String plate, int? left, {bool stale = false}) => {
+  Map<String, Object?> roadVan(String id, String plate, {bool stale = false}) => {
         'trip_id': id, 'route_id': 'R1', 'route_name': 'Davao (Ecoland) – Cotabato City',
         'trip_label': null, 'plate_number': plate,
         'departure_datetime': dep.toIso8601String(),
         'latitude': 7.0, 'longitude': 125.5,
         'recorded_at': DateTime.now().subtract(Duration(minutes: stale ? 6 : 0)).toIso8601String(),
         'is_stale': stale, 'nearest_stop_name': 'Digos', 'next_stop_name': 'Kidapawan',
-        'next_stop_minutes': 40, 'seat_capacity': 14, 'seats_left': left,
+        'next_stop_minutes': 40,
       };
-  final roadVans = [roadVan('T1', 'ABC-1234', 3), roadVan('T2', 'LCT-9042', 0), roadVan('T3', 'TST-1023', null, stale: true)];
+  final roadVans = [roadVan('T1', 'ABC-1234'), roadVan('T2', 'LCT-9042'), roadVan('T3', 'TST-1023', stale: true)];
 
   screenCase('vans on the road · three vans', () =>
       wrap(server((p) => p == '/tracking/road' ? roadVans : null), const RoadMapScreen(tiles: false)));
   screenCase('vans on the road · none', () =>
       wrap(server((p) => p == '/tracking/road' ? <Object>[] : null), const RoadMapScreen(tiles: false)));
 
-  testWidgets('vans on the road · seats left, full, and unknown -- never a guess', (tester) async {
+  testWidgets('vans on the road · where they are, and no invitation to pay a driver', (tester) async {
     await pumpScreen(tester, wrap(server((p) => p == '/tracking/road' ? roadVans : null), const RoadMapScreen(tiles: false)));
     await settle(tester);
-    expect(find.text('3 seats left'), findsOneWidget);
-    expect(find.text('Full'), findsWidgets);
-    expect(find.text('Seats unknown'), findsOneWidget);
-    expect(find.text('?'), findsOneWidget);
-    expect(find.textContaining('pay the driver in cash'), findsOneWidget);
+    expect(find.textContaining('ABC-1234 · '), findsOneWidget);
+    expect(find.textContaining('driver'), findsNothing);
+    expect(find.textContaining('seats left'), findsNothing);
+    expect(find.textContaining('pay the Dispatcher at the terminal'), findsOneWidget);
     expect(find.textContaining('Last seen'), findsOneWidget);
     expect(find.text('OpenStreetMap contributors'), findsNothing);  // folded behind the attribution button
   });

@@ -659,7 +659,7 @@ class _VanCard extends StatelessWidget {
                     children: [
                       PersonRow(role: 'Operator', name: t.operatorName),
                       const SizedBox(height: AppSpacing.sm),
-                      PersonRow(role: 'Dispatcher', name: t.dispatcherName),
+                      PersonRow(role: 'Dispatcher', name: t.cameraOnly ? 'None, camera only' : t.dispatcherName),
                     ],
                   ),
                 ),

@@ -31,6 +31,7 @@ class VanStatus {
     this.camera,
     this.cameraSeenAt,
     this.openFlags,
+    this.cameraOnly = false,
   });
 
   final String vanId;
@@ -46,6 +47,9 @@ class VanStatus {
   final String? tripStatus;
   final DateTime? departure;
   final String? dispatcherName;
+
+  /// No Dispatcher on the trip: the camera and the Cashier.
+  final bool cameraOnly;
   /// The phone's door count; null without a phone.
   final int? aboard;
   final double? latitude;
@@ -80,6 +84,7 @@ class VanStatus {
         tripStatus: j['trip_status'] as String?,
         departure: _time(j['departure_datetime']),
         dispatcherName: j['dispatcher_name'] as String?,
+        cameraOnly: j['camera_only'] as bool? ?? false,
         aboard: j['aboard'] as int?,
         latitude: _num(j['latitude']),
         longitude: _num(j['longitude']),
@@ -111,16 +116,29 @@ class TripAudit {
     required this.chainBrokenAt,
     required this.unlisted,
     required this.capacityAlerts,
+    this.routeName,
+    this.missing,
+    this.cameraOnly = false,
   });
 
   final String tripId;
   final String tripLabel;
+
+  /// What the trip's camera is named after.
+  final String? routeName;
+
+  /// The trip's 15 % by its list and what the camera says is missing; null
+  /// on a rental, a trip still at the terminal, or a full-van statement.
+  final MissingShare? missing;
   final DateTime departure;
   final String status;
   final String? plateNumber;
   final String? operatorName;
   final String? operatorLicence;
   final String? dispatcherName;
+
+  /// No Dispatcher on the trip: the camera and the Cashier.
+  final bool cameraOnly;
   final bool crewAboard;
   final String? departedWithMore;
   final int chainEvents;
@@ -138,6 +156,7 @@ class TripAudit {
         operatorName: j['operator_name'] as String?,
         operatorLicence: j['operator_licence'] as String?,
         dispatcherName: j['dispatcher_name'] as String?,
+        cameraOnly: j['camera_only'] as bool? ?? false,
         crewAboard: j['crew_aboard'] as bool,
         departedWithMore: j['departed_with_more'] as String?,
         chainEvents: j['chain_events'] as int,
@@ -147,7 +166,51 @@ class TripAudit {
         capacityAlerts: [
           for (final c in j['capacity_alerts'] as List) CapacityAlert.fromJson(c as Map<String, dynamic>)
         ],
+        routeName: j['route_name'] as String?,
+        missing: j['missing'] == null ? null : MissingShare.fromJson(j['missing'] as Map<String, dynamic>),
       );
+}
+
+/// People the camera saw who are not on the paid list, and their 15 %
+/// (17 Dec 2026). [people] is null when no camera watched: not known, never
+/// zero. Nothing is charged until the Terminal Manager decides.
+class MissingShare {
+  MissingShare.fromJson(Map<String, dynamic> j)
+      : listedPassengers = j['listed_passengers'] as int,
+        listedShare = double.parse(j['listed_share'].toString()),
+        paymentStatus = j['payment_status'] as String,
+        watched = j['watched'] as String,
+        atDeparture = j['at_departure'] as int?,
+        onTheRoad = j['on_the_road'] as int?,
+        explained = j['explained'] as int,
+        people = j['people'] as int?,
+        fare = _num(j['fare']),
+        amount = _num(j['amount']),
+        canDecide = j['can_decide'] as bool,
+        decision = j['decision'] as String?,
+        decidedAmount = _num(j['decided_amount']),
+        decidedPeople = j['decided_people'] as int?,
+        decidedBy = j['decided_by'] as String?,
+        decidedAt = _time(j['decided_at']),
+        reason = j['reason'] as String?;
+
+  final int listedPassengers;
+  final double listedShare;
+  final String paymentStatus;
+  final String watched; // all | part | none
+  final int? atDeparture;
+  final int? onTheRoad;
+  final int explained;
+  final int? people;
+  final double? fare;
+  final double? amount;
+  final bool canDecide;
+  final String? decision; // billed | cleared
+  final double? decidedAmount;
+  final int? decidedPeople;
+  final String? decidedBy;
+  final DateTime? decidedAt;
+  final String? reason;
 }
 
 class UnlistedBoarding {
@@ -289,6 +352,14 @@ class OversightRepository {
         for (final t in await _api.get('/boarding-audit', query: {'date': day}) as List)
           TripAudit.fromJson(t as Map<String, dynamic>)
       ];
+
+  /// Bill the van for a trip's missing 15 %, or clear it with a reason:
+  /// the Terminal Manager, once per trip after it has arrived.
+  Future<void> decideMissing(String tripId, {required bool bill, String? reason}) =>
+      _api.post('/trips/$tripId/missing-share', body: {
+        'bill': bill,
+        'reason': reason,
+      });
 
   /// The blurred still: the Terminal Manager only (brief 4.5, T38).
   Future<Uint8List> snapshot(String eventId) => _api.getBytes('/door-events/$eventId/snapshot');

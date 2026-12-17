@@ -68,6 +68,8 @@ class ReservationScreen extends StatefulWidget {
           alightingStop: booking.alightingStop,
           availableSeats: 0,
           approximateFare: booking.fare,
+          onePrice: booking.onePrice,
+          cameraOnly: booking.cameraOnly,
         ),
         reservation = null;
 
@@ -188,8 +190,9 @@ class _ReservationScreenState extends State<ReservationScreen> {
       final contacts = await repo.listContacts();
       final dispatcher = contacts.where((c) => c.peerRole == 'dispatcher' && c.tripId == trip.id).firstOrNull;
       if (dispatcher == null) {
-        messenger.showSnackBar(const SnackBar(
-          content: Text('No Dispatcher is assigned to this trip yet. You can write to the A2Z office in Chat.'),
+        messenger.showSnackBar(SnackBar(
+          content: Text('${_viewModel.cameraOnly ? 'This trip has no Dispatcher' : 'No Dispatcher is assigned to this trip yet'}. '
+              'You can write to the A2Z office in Chat.'),
           behavior: SnackBarBehavior.floating,
         ));
         return;
@@ -263,8 +266,10 @@ class _ReservationScreenState extends State<ReservationScreen> {
             Text(
               // Nothing to hand over on a cancelled booking (12 Nov UI run).
               _viewModel.isPaid
-                  ? 'Show this code at the van door.'
-                  : 'Give this code or your name to the Dispatcher when you pay.',
+                  ? _viewModel.cameraOnly
+                      ? 'Board the van before it leaves.'
+                      : 'Show this code at the van door.'
+                  : 'Give this code or your name to ${_viewModel.collector} when you pay.',
               textAlign: TextAlign.center,
               style: text.bodySmall,
             ),
@@ -285,7 +290,11 @@ class _ReservationScreenState extends State<ReservationScreen> {
           JourneyStrip(
             origin: trip.origin.name,
             destination: trip.destination.name,
-            originNote: 'Departs ${clockTime(trip.departureTime)}',
+            // Before it leaves, the trip time is the latest: a van whose seats
+            // are all paid may go earlier (A2Z's waiting limit, 17 Dec 2026).
+            originNote: vm.isActive && (vm.tripStatus == 'scheduled' || vm.tripStatus == 'boarding')
+                ? 'Leaves by ${clockTime(trip.departureTime)}, earlier if full'
+                : 'Departs ${clockTime(trip.departureTime)}',
             destinationNote: trip.estimatedArrivalTime == null
                 // The search response carries no arrival: it depends on
                 // where the passenger gets off, and inventing one here would
@@ -300,8 +309,15 @@ class _ReservationScreenState extends State<ReservationScreen> {
           const SizedBox(height: AppSpacing.md),
           AppInfoRow(
             label: 'Fare',
-            value: Money.format(vm.fare),
-            valueWidget: Money(vm.fare, style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w700)),
+            value: '${Money.format(vm.fare)}${vm.onePrice ? ', one price for this route' : ''}',
+            valueWidget: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Money(vm.fare, style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w700)),
+                if (vm.onePrice)
+                  Text('One price for this route', textAlign: TextAlign.right, style: text.bodySmall),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           AppInfoRow(
@@ -310,7 +326,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
                 ? 'Paid in cash${vm.paidAt != null ? ' at ${clockTime(vm.paidAt!)}' : ''}'
                 : vm.isCancelled
                     ? 'None: cancelled before payment'
-                    : 'Unpaid: cash to the Dispatcher',
+                    : 'Unpaid: cash to ${vm.collector}',
           ),
           if (vm.payBy != null && !vm.isPaid && !vm.isCancelled) ...[
             const SizedBox(height: AppSpacing.md),
@@ -394,14 +410,14 @@ class _ReservationScreenState extends State<ReservationScreen> {
               ? const _Spinner()
               : const Icon(Icons.location_on_outlined),
           label: Text(
-            vm.isCheckingIn ? 'Telling the Dispatcher…' : "I'm here to pay",
+            vm.isCheckingIn ? 'Telling ${vm.collector}…' : "I'm here to pay",
           ),
         ),
       );
       actions.add(
         Text(
           '${vm.checkinOpensAt != null ? 'From ${clockTime(vm.checkinOpensAt!)} at ${trip.origin.name}: ' : ''}'
-          'tap it when you arrive. The Dispatcher is told you are here to pay '
+          'tap it when you arrive. ${_capital(vm.collector)} is told you are here to pay '
           '${vm.fare > 0 ? Money.format(vm.fare) : 'the fare'}, takes the cash and marks your seat Paid.',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall,
@@ -413,7 +429,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
     if (vm.isWaitingToPay) {
       actions.add(
         Text(
-          'The Dispatcher knows you are here. Hand over the cash and show your code: '
+          '${_capital(vm.collector)} knows you are here. Hand over the cash and show your code: '
           'your seat turns Paid on this screen.',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -482,8 +498,9 @@ class _ReservationScreenState extends State<ReservationScreen> {
     } else if (vm.isPaid && vm.isActive) {
       actions.add(
         Text(
-          'To cancel a paid seat, ask the Dispatcher in the chat. They hand '
-          'back the cash.',
+          vm.cameraOnly
+              ? 'To cancel a paid seat, ask the Cashier at the terminal. They hand back the cash.'
+              : 'To cancel a paid seat, ask the Dispatcher in the chat. They hand back the cash.',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall,
         ),
@@ -560,7 +577,7 @@ class _ReservationScreenState extends State<ReservationScreen> {
       tone: StatusTone.warning,
       icon: Icons.payments_outlined,
       title: 'Reserved: pay at the terminal',
-      body: 'Pay ${Money.format(vm.fare)} in cash to the Dispatcher at '
+      body: 'Pay ${Money.format(vm.fare)} in cash to ${vm.collector} at '
           '${trip.origin.name} $payBy. An unpaid reservation is released '
           'then and the seat goes to someone else.',
     );
@@ -602,3 +619,6 @@ class _Spinner extends StatelessWidget {
         child: CircularProgressIndicator(strokeWidth: 2, color: color),
       );
 }
+
+/// "the Cashier" at the start of a sentence.
+String _capital(String s) => s[0].toUpperCase() + s.substring(1);

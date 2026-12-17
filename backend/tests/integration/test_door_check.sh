@@ -245,8 +245,10 @@ is "$(aboard)" 15 "two step out, one boards: 15 again"
 caps "$OT" | grep -q "15 aboard.*at $S3" && ok "a new crossing, a new alert: placed from the GPS readings, at $S3" \
   || bad "second alert: $(caps "$OT")"
 
-# 1 Dec: the 15 % was paid for a full van, so the driver may fill seats on
-# the road; each boarding after departure is alerted, never priced.
+# 17 Dec: each passenger picked up on the road is alerted with the 15 % that
+# is missing for them. Two step out above at their own stop, so the one who
+# boards there is new; someone coming back after a stop is not alerted
+# (test_missing_share.sh).
 roads() {  # roads TOKEN: this person's road-pickup alerts about the trip, one message per line
   code GET "/notifications?limit=100" "" "$1" >/dev/null
   python3 -c "import json;[print(n['message']) for n in json.load(open('/tmp/dc.json'))['items'] if n['type']=='road_pickup' and '$TRIP_LABEL' in n['message']]"
@@ -255,7 +257,7 @@ ROAD=$(sql "SELECT COUNT(*) FROM passenger_events e JOIN trips t ON t.trip_id = 
 is "$(roads "$OT" | wc -l)" "$ROAD" "each of the $ROAD boardings after departure alerts the Terminal Manager once"
 roads "$OT" | grep -q "between $S2 and $S3; 15 of 14 aboard" && ok "with the place and the count: between $S2 and $S3, 15 of 14" \
   || bad "road alert: $(roads "$OT" | head -n 3)"
-roads "$OT" | grep -q "The fare is the driver's" && ok "and says the fare is the driver's: the 15 % was paid for a full van" \
+roads "$OT" | grep -q "Not on the passenger list: ₱75.00 of A2Z's 15 % is missing" && ok "and says what is missing: 15 % of the route's P500" \
   || bad "road wording: $(roads "$OT" | head -n 1)"
 is "$(roads "$CT" | wc -l)/$(roads "$DT" | wc -l)" 0/0 "the Terminal Manager alone: not the Cashier, not the Dispatcher"
 

@@ -29,6 +29,8 @@ class ReservationViewModel extends ChangeNotifier {
       bookingId = reservation.bookingId;
       bookingCode = reservation.bookingCode;
       fare = reservation.fare;
+      onePrice = bookedTrip.onePrice;
+      cameraOnly = bookedTrip.cameraOnly;
       status = reservation.status;
       paymentStatus = reservation.paymentStatus;
       canCancel = paymentStatus == 'unpaid';
@@ -37,6 +39,8 @@ class ReservationViewModel extends ChangeNotifier {
       unawaited(refresh());
     } else {
       fare = bookedTrip.approximateFare;
+      onePrice = bookedTrip.onePrice;
+      cameraOnly = bookedTrip.cameraOnly;
     }
     // While the seat is unpaid, look now and then for the Dispatcher's
     // mark, so the passenger at the van door sees it turn Paid.
@@ -52,6 +56,15 @@ class ReservationViewModel extends ChangeNotifier {
   String? bookingId;
   String bookingCode = '';
   double fare = 0;
+
+  /// The fare is the route's one price, the same for every drop-off.
+  bool onePrice = false;
+
+  /// No Dispatcher on this trip: the Cashier takes the cash and is told who
+  /// is here to pay. Read again with the booking, since the office may
+  /// still give the trip a Dispatcher.
+  bool cameraOnly = false;
+  String get collector => cameraOnly ? 'the Cashier' : 'the Dispatcher';
   String status = 'confirmed';
 
   /// The trip's state, so a seat aboard a van that has arrived reads as
@@ -98,6 +111,8 @@ class ReservationViewModel extends ChangeNotifier {
     bookingId = b.bookingId;
     bookingCode = b.bookingCode;
     fare = b.fare;
+    onePrice = b.onePrice;
+    cameraOnly = b.cameraOnly;
     status = b.status;
     tripStatus = b.tripStatus;
     paymentStatus = b.paymentStatus;
@@ -172,9 +187,9 @@ class ReservationViewModel extends ChangeNotifier {
     } on ApiException catch (e) {
       error = e.message;
     } on LocationServiceDisabledException {
-      error = 'Turn on location services so the Dispatcher can be told you are here.';
+      error = 'Turn on location services so $collector can be told you are here.';
     } on PermissionDeniedException {
-      error = 'SabayGo needs location permission to tell the Dispatcher you are here.';
+      error = 'SabayGo needs location permission to tell $collector you are here.';
     } finally {
       isCheckingIn = false;
       notifyListeners();

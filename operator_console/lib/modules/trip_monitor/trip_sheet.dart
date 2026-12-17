@@ -127,7 +127,7 @@ class _TripSheetState extends State<TripSheet> {
             [
               t.plateNumber ?? '',
               t.operatorName ?? '',
-              t.dispatcherName ?? '',
+              t.cameraOnly ? cameraOnlyLabel : t.dispatcherName ?? '',
               t.routeName,
               DateFormat.jm().format(t.departureDatetime),
             ].join(' ').toLowerCase().contains(q))
@@ -217,6 +217,26 @@ class _TripSheetState extends State<TripSheet> {
         }),
       ]),
     );
+  }
+}
+
+/// How long a van at the terminal may still wait (17 Dec 2026): "42 min
+/// left", "Full, may leave now" or "Must leave now", with its colour. [full]
+/// adds the time it leaves by. Null when there is no wait to show.
+(String, Color)? waitWords(TripBoardEntry t, {bool full = false}) {
+  final now = DateTime.now();
+  switch (t.wait(now)) {
+    case null:
+      return null;
+    case WaitState.mustLeave:
+      return ('Must leave now', AppColors.danger);
+    case WaitState.full:
+      return ('Full, may leave now', AppColors.success);
+    case WaitState.loading:
+      final left = t.departureDatetime.difference(now).inMinutes;
+      final words = left >= 60 ? '${left ~/ 60} h ${left % 60} min left' : '$left min left';
+      return (full ? 'Leaves by ${DateFormat.jm().format(t.departureDatetime)} · $words' : words,
+          left <= 30 ? AppColors.warning : AppColors.textMuted);
   }
 }
 
@@ -460,7 +480,7 @@ class TripNextStep extends StatelessWidget {
     }
     switch (t.status) {
       case 'scheduled':
-        if (!t.isAssigned) return note('Pick a van and a Dispatcher');
+        if (!t.isAssigned) return note('Pick a van and a Dispatcher, or the camera only');
         if (t.paymentStatus == 'unpaid') {
           if (isCashier) return filled('Record payment', Icons.payments_outlined, () => actions.recordPayment(context));
           if (isManager) {
@@ -476,10 +496,21 @@ class TripNextStep extends StatelessWidget {
         if (DateTime.now().isBefore(t.startOpensAt)) {
           return note('Start opens at ${DateFormat.jm().format(t.startOpensAt)}', icon: Icons.schedule);
         }
+        // With no Dispatcher the camera is the only check on the van: the
+        // server refuses the start until it is on, so say so first.
+        if (t.cameraOnly && t.phoneSilent != false) {
+          return note(
+              t.phoneSilent == null
+                  ? 'Check out a phone for this van first: its camera must be on'
+                  : 'The van\'s phone is silent: its camera must be on',
+              icon: Icons.videocam_off_outlined);
+        }
         return filled('Start trip', Icons.play_arrow, () => actions.start(context));
       case 'boarding':
         return filled('Depart', Icons.logout, () => actions.depart(context));
       case 'departed':
+        // Nobody aboard to tap it on a trip with no Dispatcher.
+        if (t.cameraOnly) return outlined('Mark arrived', Icons.near_me_outlined, () => actions.arrive(context));
         return note('The Dispatcher marks arrival', icon: Icons.near_me_outlined);
       case 'completed':
         return note('Completed', icon: Icons.check);
@@ -562,8 +593,18 @@ class _TripRowState extends State<_TripRow> {
               SizedBox(
                 width: cols.time,
                 child: two(
-                  Text(DateFormat.jm().format(t.departureDatetime),
-                      style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontFeatures: _figures)),
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(
+                          text: DateFormat.jm().format(t.departureDatetime),
+                          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontFeatures: _figures)),
+                      if (waitWords(t) case (final words, final colour)?)
+                        TextSpan(
+                            text: '  $words', style: small?.copyWith(color: colour, fontWeight: FontWeight.w600)),
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   t.tripLabel == null ? t.routeName : '${t.routeName}, ${t.tripLabel}',
                 ),
               ),
@@ -595,16 +636,17 @@ class _TripRowState extends State<_TripRow> {
                   child: two(
                     editable
                         ? _PickCell(
-                            value: t.dispatcherId,
+                            value: t.dispatcherChoice,
                             hint: 'Pick a Dispatcher',
                             items: [
                               for (final d in crew) (d.userId, d.fullName, null),
                               if (t.dispatcherId != null && !crew.any((d) => d.userId == t.dispatcherId))
                                 (t.dispatcherId!, t.dispatcherName ?? 'Dispatcher', null),
+                              (cameraOnlyId, 'Camera only', 'Cashier takes the cash'),
                             ],
                             onPick: (id) => actions.assign(context, dispatcherId: id),
                           )
-                        : _Fixed(t.dispatcherName ?? '—'),
+                        : _Fixed(t.cameraOnly ? 'Camera only' : t.dispatcherName ?? '—'),
                     t.isAssigned ? _phoneLine(t) : null,
                     underStyle: small?.copyWith(color: t.phoneSilent == true ? AppColors.danger : null),
                   ),

@@ -46,6 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.finance.statement import PAID_SEAT, WALK_IN_TYPES
 from app.application.notifications.service import NotificationService, trip_label
+from app.application.operations.guards import takes_the_cash
 from app.core import timezone as app_tz
 from app.core.exceptions import ConflictError, NotFoundError
 from app.domain.enums import BookingStatus, Role, TripStatus
@@ -186,10 +187,12 @@ class ListCheck:
 
     # ------------------------------------------------ the Dispatcher's fix
     async def pending_event(self, event_id: str, *, by: User) -> PassengerEvent:
-        """An unlisted boarding the Dispatcher of its trip may still resolve."""
+        """An unlisted boarding the Dispatcher of its trip -- or, on a
+        camera-only trip, the Cashier -- may still resolve."""
         event = await self.session.get(PassengerEvent, event_id)
         trip = await self.session.get(Trip, event.trip_id) if event else None
-        if trip is None or (by.role == Role.DISPATCHER.value and trip.dispatcher_id != by.user_id):
+        if trip is None or (by.role == Role.DISPATCHER.value and trip.dispatcher_id != by.user_id) \
+                or (by.role == Role.CASHIER.value and not trip.camera_only):
             raise NotFoundError("Door event not found.")
         if trip.status not in BEFORE_DEPARTURE:
             raise ConflictError(f"This trip is {trip.status}: the list was checked at departure.")
@@ -245,9 +248,9 @@ class ListCheck:
             trip=trip, type="departed_more_than_listed",
             title="Departed with more aboard than listed",
             message=(f"{trip_label(trip)} left with {check.excess} more aboard than its "
-                     f"passenger list ({check.aboard} aboard, {check.listed} listed), and the "
-                     "Dispatcher neither fixed the list nor gave a reason. No fare is priced "
-                     "from the camera's count."),
+                     f"passenger list ({check.aboard} aboard, {check.listed} listed), and "
+                     f"{takes_the_cash(trip)} neither fixed the list nor gave a reason. No fare "
+                     "is priced from the camera's count."),
             roles=(Role.TERMINAL_MANAGER,),
         )
 

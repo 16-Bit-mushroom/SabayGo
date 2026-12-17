@@ -220,6 +220,8 @@ class HomeSearchViewModel extends ChangeNotifier {
                 alightingStop: t.alightingStop,
                 availableSeats: t.spacesAvailable,
                 approximateFare: t.fare,
+                onePrice: t.onePrice,
+                cameraOnly: t.cameraOnly,
                 plateNumber: t.plateNumber,
                 isSpecialTrip: t.isSpecialTrip,
                 status: t.isFull ? TripStatus.full : TripStatus.scheduled,

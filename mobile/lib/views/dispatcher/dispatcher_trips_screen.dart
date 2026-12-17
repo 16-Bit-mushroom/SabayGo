@@ -3,9 +3,11 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/design/components/status_chip.dart';
+import '../../core/design/components/ticking.dart';
 import '../../core/design/tokens.dart';
 import '../../data/repositories/operations_repository.dart';
 import '../../viewmodels/shift_viewmodel.dart';
+import 'dashboard_panels.dart' show WaitLine;
 import 'trip_manifest_screen.dart';
 
 /// The trips this crew member is rostered to.
@@ -178,10 +180,16 @@ class _TripCard extends StatelessWidget {
     // large enough to read at arm's length in sun), then *where*, then
     // *which van*. The time used to be a 14px line at the bottom of the
     // card, below the route -- the question asked most was answered last.
+    return Ticking(builder: (context, now) => _card(context, trip.wait(now), first, last, emphasis, label, tone));
+  }
+
+  Widget _card(BuildContext context, (String, WaitState)? wait, String first, String last, bool emphasis,
+      String label, StatusTone tone) {
     return Semantics(
       button: true,
       label: '${trip.title}, ${DateFormat('EEEE h:mm a').format(trip.departure)}, '
-          '${label.toLowerCase()}${trip.plateNumber != null ? ', van ${trip.plateNumber}' : ''}',
+          '${label.toLowerCase()}${trip.plateNumber != null ? ', van ${trip.plateNumber}' : ''}'
+          '${wait != null ? ', ${wait.$1}' : ''}',
       // excludeSemantics drops the InkWell's own tap action along with its
       // labels, so the tap must be restated here -- without it a screen
       // reader announced the trip but could not open it.
@@ -227,14 +235,20 @@ class _TripCard extends StatelessWidget {
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
+                          // While the van loads, how long it may still wait
+                          // takes the date's line: the cards stay one size.
                           Text(
-                            hero && !trip.isDeparted
+                            wait != null
+                                ? wait.$1
+                                : hero && !trip.isDeparted
                                 ? '${DateFormat('EEE, MMM d').format(trip.departure)} · ${_relative(trip.departure)}'
                                 : DateFormat('EEE, MMM d').format(trip.departure),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: hero ? AppColors.primary : AppColors.textMuted,
+                                color: wait != null && wait.$2 != WaitState.loading
+                                    ? WaitLine.colourOf(wait.$2)
+                                    : hero ? AppColors.primary : AppColors.textMuted,
                                 fontSize: 13,
                                 fontWeight: hero ? FontWeight.w700 : FontWeight.w400),
                           ),

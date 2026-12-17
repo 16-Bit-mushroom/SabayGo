@@ -45,12 +45,23 @@ class TripActions {
         'Payment block lifted for this trip.');
   }
 
-  /// From the sheet's cells: a van, a Dispatcher or both, saved at once.
-  /// The server checks the van is validated and its last fees recorded.
+  /// From the sheet's cells: a van or a Dispatcher, saved at once. The
+  /// server replaces the whole assignment, so the one not picked here goes
+  /// with it as it stands: before 17 Dec picking a van cleared the
+  /// Dispatcher, and the reverse. The server checks the van is validated
+  /// and its last fees recorded.
   Future<bool> assign(BuildContext context, {String? vanId, String? dispatcherId}) {
     final dispatch = context.read<DispatchRepository>();
-    return run(context, () => dispatch.assign(trip.tripId, vanId: vanId, dispatcherId: dispatcherId),
-        vanId != null && dispatcherId != null ? 'Van and Dispatcher saved.' : 'Saved.');
+    final van = vanId ?? trip.vanId;
+    final who = dispatcherId ?? trip.dispatcherChoice;
+    return run(
+        context,
+        () => dispatch.assign(trip.tripId, vanId: van, dispatcherId: who),
+        who == cameraOnlyId
+            ? 'Saved. No Dispatcher on this trip: the Cashier takes its cash, and it starts only while its camera is on.'
+            : van != null && who != null
+                ? 'Van and Dispatcher saved.'
+                : 'Saved.');
   }
 
   Future<void> start(BuildContext context) async {
@@ -61,7 +72,8 @@ class TripActions {
         title: const Text('Start this trip?'),
         content: Text(
           '${trip.plateNumber}, driven by ${trip.operatorName ?? 'its operator'}, with '
-          '${trip.dispatcherName ?? 'the assigned Dispatcher'}. Starting copies the operator\'s '
+          '${trip.cameraOnly ? 'its camera and no Dispatcher' : trip.dispatcherName ?? 'the assigned Dispatcher'}. '
+          'Starting copies the operator\'s '
           'name and licence and the plate onto the trip. Check the plate against the van.',
         ),
         actions: [
@@ -111,6 +123,9 @@ class TripActions {
     }
     if (!context.mounted) return;
     final plate = trip.plateNumber ?? 'the van';
+    final fees = trip.cameraOnly
+        ? 'The terminal fees for $plate, from the cash you took at the counter: A2Z\'s '
+        : 'The terminal fees ${trip.dispatcherName ?? 'the Dispatcher'} hands over for $plate: A2Z\'s ';
     final entry = await askPayment(
         context,
         PaymentFacts(
@@ -120,14 +135,13 @@ class TripActions {
           operatorShareOwed: share.operatorShareOwed,
           operatorShareHeld: share.operatorShareHeld,
           operatorShareOver: share.operatorShareOver,
+          cashierTookCash: trip.cameraOnly,
           intro: share.beforeDeparture
               ? share.fullVanShare != null
-                  ? 'The terminal fees ${trip.dispatcherName ?? 'the Dispatcher'} hands over for $plate: A2Z\'s '
-                      '15 % of a full van, the DCOTT ticket, and the day\'s parking if unpaid. The 15 % is '
+                  ? '${fees}15 % of a full van, the DCOTT ticket, and the day\'s parking if unpaid. The 15 % is '
                       'the same however many board: the passengers are the operator\'s income. Recording '
                       'the fees locks the passenger list and opens Start.'
-                  : 'The terminal fees ${trip.dispatcherName ?? 'the Dispatcher'} hands over for $plate: A2Z\'s '
-                      '15 % of the lines below, the DCOTT ticket, and the day\'s parking if unpaid. Recording '
+                  : '${fees}15 % of the lines below, the DCOTT ticket, and the day\'s parking if unpaid. Recording '
                       'them locks the passenger list and opens Start.'
               : 'This trip left without its terminal fees recorded. The payment goes on $plate\'s '
                   'statement for the day.',
@@ -176,6 +190,25 @@ class TripActions {
     await run(context, () => dispatch.depart(trip.tripId), 'Trip departed.');
   }
 
+  /// A trip with no Dispatcher has nobody aboard to tap Arrived; the camera
+  /// ends it when it has counted everyone off, and the office can.
+  Future<void> arrive(BuildContext context) async {
+    final dispatch = context.read<DispatchRepository>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark this trip arrived?'),
+        content: Text('Do this once ${trip.plateNumber ?? 'the van'} has reached its last stop. The camera\'s '
+            'count for the trip ends here.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not yet')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mark arrived')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await run(context, () => dispatch.arrive(trip.tripId), 'Trip arrived.');
+  }
 }
 
 /// The vans and Dispatchers a trip may be given: validated and active

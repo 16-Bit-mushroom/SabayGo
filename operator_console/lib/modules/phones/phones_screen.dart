@@ -193,10 +193,11 @@ class _PhoneCard extends StatelessWidget {
         // events, with that trip's van and Dispatcher, said once (28 Nov:
         // a van and a Dispatcher of the phone's own could disagree with it).
         if (out != null) ...[
+          if (p.countingFor?.routeName case final route?) FactLine(Icons.videocam_outlined, cameraName(route)),
           if (p.countingFor case final t?)
             FactLine(Icons.airport_shuttle_outlined,
                 'Counting for ${_clock.format(t.departure)} · ${t.label} · ${out.plateNumber}'
-                '${t.dispatcherName != null ? ' · Dispatcher ${t.dispatcherName}' : ''}')
+                '${t.cameraOnly ? ' · camera only, no Dispatcher' : t.dispatcherName != null ? ' · Dispatcher ${t.dispatcherName}' : ''}')
           else
             FactLine(Icons.airport_shuttle_outlined,
                 'On ${out.plateNumber}, which has no trip now: its counts wait for the van\'s next trip.'),
@@ -204,7 +205,7 @@ class _PhoneCard extends StatelessWidget {
           if (p.countingFor?.dispatcherId case final d? when d != out.dispatcherId)
             FactLine(
                 Icons.warning_amber_rounded,
-                'Taken out by ${out.dispatcherName}, not this trip\'s Dispatcher. Record the return and '
+                '${out.dispatcherName == null ? 'Taken out with no Dispatcher, and this trip has one' : 'Taken out by ${out.dispatcherName}, not this trip\'s Dispatcher'}. Record the return and '
                 'check it out with the trip to match.',
                 colour: AppColors.warning),
         ],
@@ -398,7 +399,7 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
       if (!mounted) return;
       final live = [for (final t in trips) if (t.status != 'completed' && t.status != 'cancelled') t];
       setState(() {
-        _ready = [for (final t in live) if (t.vanId != null && t.dispatcherId != null) t]
+        _ready = [for (final t in live) if (t.isAssigned) t]
           ..sort((a, b) => a.departureDatetime.compareTo(b.departureDatetime));
         _notReady = live.length - _ready!.length;
       });
@@ -436,7 +437,7 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                               value: t.tripId,
                               child: Text(
                                 '${_clock.format(t.departureDatetime)} · ${t.plateNumber} · '
-                                '${t.dispatcherName ?? ''} · ${t.tripLabel ?? t.routeName}',
+                                '${t.cameraOnly ? 'Camera only' : t.dispatcherName ?? ''} · ${t.tripLabel ?? t.routeName}',
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -444,7 +445,8 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                         onChanged: (v) => setState(() => _trip = v),
                       ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text('The phone goes with the trip\'s van and its Dispatcher.', style: text.bodySmall),
+                    Text('The phone goes with the trip\'s van and its Dispatcher, or with the van alone when '
+                        'the trip is camera only.', style: text.bodySmall),
                     if (_notReady > 0)
                       Text(
                           '$_notReady trip${_notReady == 1 ? '' : 's'} today ${_notReady == 1 ? 'has' : 'have'} no van '

@@ -152,6 +152,9 @@ class HomePickups:
             raise NotFoundError(f"Trip {trip_id} not found.")
         if trip.route_id is None:
             raise ConflictError("This trip is a rental: it has no route to pick up from.")
+        if trip.camera_only:
+            raise ConflictError("This trip has no Dispatcher to fetch a passenger at home. "
+                                "Choose another trip.")
 
         distance = await self._distance_from_route(trip, alighting_stop, pin)
         if distance > reach:

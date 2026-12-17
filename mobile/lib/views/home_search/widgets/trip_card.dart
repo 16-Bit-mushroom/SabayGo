@@ -86,7 +86,7 @@ class TripCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
-              // The fare is exact, from the LTFRB pairwise terminal matrix,
+              // The fare is exact, the route's one price or the fare table's,
               // so it is not hedged with a "from" or a "~".
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -96,7 +96,7 @@ class TripCard extends StatelessWidget {
                     showCentavos: false,
                     style: text.titleLarge!.copyWith(fontSize: 22, fontWeight: FontWeight.w800, color: anchor),
                   ),
-                  Text('Fixed fare', style: text.bodySmall),
+                  Text(trip.onePrice ? 'One price' : 'Fixed fare', style: text.bodySmall),
                 ],
               ),
             ],

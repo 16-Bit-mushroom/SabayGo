@@ -99,8 +99,9 @@ is "$(code /tracking/trips/$DEPART/history "$JT")" 200 "  and its trail"
 is "$(code /tracking/trips/$BOARD/position "$LT")" 200 "liza (checked in) sees the boarding van"
 
 hdr "A passenger without a seat on that trip"
-# 1 Dec: a van that has left is on the road; its 15 % paid a full van, so
-# anyone waiting by the road may see where it is, and flag it down.
+# 1 Dec: a van that has left is on the road, and any signed-in passenger
+# may see where it is. Since 17 Dec no seat count goes with it: A2Z does
+# not let a driver take fares on the road.
 is "$(code /tracking/trips/$DEPART/position "$PT")" 200 "passenger@ sees a van on the road with no seat on it"
 is "$(code /tracking/trips/$DEPART/history "$PT")" 403 "  but not its trail: that stays with the seat holders"
 is "$(code /tracking/trips/$DEPART/position "$AT")" 200 "ana, a no-show on that trip, sees it as anyone on the road does"
@@ -133,8 +134,8 @@ is "$(code /tracking/road)" 401 "signed out: nothing"
 is "$(code /tracking/road "$PT")" 200 "passenger@ lists the vans on the road"
 is "$(py 'print(sorted(v["trip_id"] for v in d if v["trip_id"] in ("'$BOARD'","'$DEPART'","'$DONE'")))')" "['$DEPART']" \
    "  the departed van only: not the boarding one, not a finished one"
-is "$(py 'v=[v for v in d if v["trip_id"]=="'$DEPART'"][0]; print(v["seat_capacity"], v["seats_left"], v["plate_number"] is not None)')" \
-   "14 None True" "  14 seats, seats left unknown with no live camera (never a guess), and its plate"
+is "$(py 'v=[v for v in d if v["trip_id"]=="'$DEPART'"][0]; print("seats_left" in v, v["plate_number"] is not None)')" \
+   "False True" "  its place and plate, and no seats left: nobody is asked to wave it down"
 is "$(code /tracking/road "$CT")/$(code /tracking/road "$DT")/$(code /tracking/road "$MT")" 403/403/200 \
    "not for the Cashier or the Dispatcher; the Terminal Manager sees it too"
 

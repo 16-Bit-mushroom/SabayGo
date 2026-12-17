@@ -252,6 +252,7 @@ class CreateSpecialTripUseCase:
         by: User,
         van_id: str | None = None,
         dispatcher_id: str | None = None,
+        camera_only: bool = False,
         trip_label: str | None = None,
         advance_booking_seat_cap: int | None = None,
     ) -> dict:
@@ -297,9 +298,10 @@ class CreateSpecialTripUseCase:
         )
         # Crew named now goes through the same assignment as any trip:
         # validated van, operator and Dispatcher, no clash. It commits.
-        if van_id is not None or dispatcher_id is not None:
+        if van_id is not None or dispatcher_id is not None or camera_only:
             await TripLifecycle(self.session).assign(
-                trip_id, van_id=van_id, dispatcher_id=dispatcher_id, by=by
+                trip_id, van_id=van_id, dispatcher_id=dispatcher_id, by=by,
+                camera_only=camera_only,
             )
         else:
             await self.session.commit()

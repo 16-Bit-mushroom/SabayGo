@@ -38,7 +38,7 @@ from app.application.notifications.service import NotificationService
 from app.application.tracking.geometry import haversine_m
 from app.core import timezone as app_tz
 from app.core.exceptions import ConflictError, NotFoundError, PolicyViolationError
-from app.domain.enums import BookingStatus
+from app.domain.enums import BookingStatus, Role
 from app.infrastructure.models import Booking as BookingRow
 from app.infrastructure.models import CheckIn, Notification, PassengerProfile, RouteStop, Trip
 from app.infrastructure.repositories.policy_repository import PolicyRepository
@@ -169,26 +169,31 @@ class CheckInUseCase:
             # "I'm here to pay" (12 Nov, the owner's decision): the
             # Dispatcher is told who is waiting at the terminal with cash,
             # so they can find the passenger and mark the seat Paid.
+            # On a camera-only trip the Cashiers are, for the same reason.
             # Once: pressed again after an undo, the unread notice stands.
+            someone = trip.camera_only or trip.dispatcher_id is not None
             already = await self.session.scalar(
                 select(Notification.notification_id).where(
-                    Notification.user_id == trip.dispatcher_id,
+                    (Notification.audience == Role.CASHIER.value) if trip.camera_only
+                    else (Notification.user_id == trip.dispatcher_id),
                     Notification.related_entity_id == booking.booking_id,
                     Notification.title == "Here to pay",
                     Notification.is_read.is_(False),
                 ).limit(1)
-            ) if trip.dispatcher_id else None
-            if trip.dispatcher_id and booking.payment_status != "paid" and already is None:
+            ) if someone else None
+            if someone and booking.payment_status != "paid" and already is None:
                 who = await self.session.get(PassengerProfile, booking.passenger_user_id)
                 name = f"{who.first_name} {who.last_name}" if who else "A passenger"
                 await NotificationService(self.session).notify_staff(
                     type="trip_update",
                     title="Here to pay",
                     message=(f"{name} is at {terminal.terminal_name} to pay "
-                             f"₱{booking.fare_amount:,.2f} for seat {booking.booking_code}."),
-                    roles=(),
+                             f"₱{booking.fare_amount:,.2f} for seat {booking.booking_code}."
+                             + (" The trip has no Dispatcher: take the cash and mark the seat "
+                                "Paid on Trips." if trip.camera_only else "")),
+                    roles=(Role.CASHIER,) if trip.camera_only else (),
                     entity=("booking", booking.booking_id),
-                    also=[trip.dispatcher_id],
+                    also=[] if trip.camera_only else [trip.dispatcher_id],
                 )
 
         await self.session.commit()

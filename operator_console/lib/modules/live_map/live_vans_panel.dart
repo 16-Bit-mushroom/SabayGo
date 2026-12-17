@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/design/components/components.dart';
 import '../../core/design/tokens.dart';
 import '../../core/layout/console_router.dart';
+import '../../data/repositories/device_repository.dart' show cameraName;
 import '../../data/repositories/oversight_repository.dart';
 import '../setup/step_frame.dart' show PlateTag;
 import '../../viewmodels/auth_provider.dart';
@@ -204,7 +205,7 @@ class _VanCard extends StatelessWidget {
           PlateTag(v.plateNumber),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: Text(v.routeName ?? '', overflow: TextOverflow.ellipsis,
+            child: Text(cameraName(v.routeName), overflow: TextOverflow.ellipsis,
                 style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
           ),
           StatusBadge(onRoad ? 'On the road' : 'Boarding', tone: onRoad ? Tone.success : Tone.info),

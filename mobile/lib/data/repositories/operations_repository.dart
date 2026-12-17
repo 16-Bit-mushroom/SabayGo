@@ -23,6 +23,8 @@ class CrewTrip {
     this.paymentStatus = 'unpaid',
     this.crewAboard = false,
     this.rental,
+    this.loadingOpensAt,
+    this.paid = 0,
   });
 
   final String tripId;
@@ -44,6 +46,29 @@ class CrewTrip {
   final bool crewAboard;
   /// Set when this trip is a van rental (brief 2.5).
   final Rental? rental;
+
+  /// The waiting limit (17 Dec 2026): loading opens 2 h 30 before the trip
+  /// time, when the van must leave. Null on a rental.
+  final DateTime? loadingOpensAt;
+
+  /// Seats marked Paid when the trip was loaded.
+  final int paid;
+
+  /// How long the van may still wait: "Leaves by 7:30 AM · 42 min left",
+  /// "Full, may leave now" or "Must leave now". Null before loading opens,
+  /// once it has left, without a van, or on a rental. [paidNow] is a fresher
+  /// count than [paid], where the screen has one.
+  (String, WaitState)? wait(DateTime now, {int? paidNow}) {
+    if (loadingOpensAt == null || plateNumber == null || isDeparted || status == 'cancelled') return null;
+    if (!now.isBefore(departure)) return ('Must leave now', WaitState.mustLeave);
+    if (now.isBefore(loadingOpensAt!)) return null;
+    if ((paidNow ?? paid) >= seatCapacity) return ('Full, may leave now', WaitState.full);
+    final left = departure.difference(now).inMinutes;
+    final words = left >= 60 ? '${left ~/ 60} h ${left % 60} min left' : '$left min left';
+    final h = departure.hour % 12 == 0 ? 12 : departure.hour % 12;
+    final clock = '$h:${departure.minute.toString().padLeft(2, '0')} ${departure.hour < 12 ? 'AM' : 'PM'}';
+    return ('Leaves by $clock · $words', WaitState.loading);
+  }
 
   bool get isCompleted => status == 'completed';
   bool get isBoarding => status == 'boarding';
@@ -79,6 +104,8 @@ class CrewTrip {
         paymentStatus: j['payment_status'] as String? ?? 'unpaid',
         crewAboard: j['crew_aboard'] as bool? ?? false,
         rental: j['rental'] == null ? null : Rental.fromJson(j['rental'] as Map<String, dynamic>),
+        loadingOpensAt: j['loading_opens_at'] == null ? null : DateTime.parse(j['loading_opens_at'] as String),
+        paid: j['paid'] as int? ?? 0,
       );
 
   CrewTrip copyWith({String? status}) => CrewTrip(
@@ -96,8 +123,12 @@ class CrewTrip {
         paymentStatus: paymentStatus,
         crewAboard: crewAboard,
         rental: rental,
+        loadingOpensAt: loadingOpensAt,
+        paid: paid,
       );
 }
+
+enum WaitState { loading, full, mustLeave }
 
 /// The rental a special trip carries out: what the Dispatcher collects.
 class Rental {

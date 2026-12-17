@@ -203,7 +203,11 @@ class _PostTripBoxState extends State<PostTripBox> {
   Widget _crewField(List<StaffMember> crew) => FieldSelect<String?>(
         icon: Icons.badge_outlined,
         value: _dispatcherId,
-        items: [(null, 'Later'), for (final d in crew) (d.userId, d.fullName)],
+        items: [
+          (null, 'Later'),
+          for (final d in crew) (d.userId, d.fullName),
+          (cameraOnlyId, cameraOnlyLabel),
+        ],
         onChanged: (v) => setState(() => _dispatcherId = v),
       );
 
@@ -258,7 +262,9 @@ class _PostTripBoxState extends State<PostTripBox> {
             TextSpan(
                 text: '$route · $_dayWord $time',
                 style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-            TextSpan(text: '   ·   van ${van ?? 'at its turn'}   ·   Dispatcher ${who ?? 'later'}'),
+            TextSpan(
+                text: '   ·   van ${van ?? 'at its turn'}   ·   '
+                    '${_dispatcherId == cameraOnlyId ? 'pay the Cashier' : 'Dispatcher ${who ?? 'later'}'}'),
             if (_opensOn case final opens?) ...[
               const TextSpan(text: '\nBooking opens  '),
               TextSpan(

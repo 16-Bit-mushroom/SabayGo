@@ -24,13 +24,16 @@ class AppNotification {
   bool get isSosAlert => type == 'sos_alert';
   /// A trip-lifecycle alert (rev 468): assignment by the Cashier, an
   /// unconfirmed or missing start, an unaudited trip, an expired licence.
-  bool get isTripAlert => relatedEntityType == 'trip';
+  /// And a passenger here to pay for a trip with no Dispatcher, which is
+  /// about a seat but is dealt with on Trips.
+  bool get isTripAlert => relatedEntityType == 'trip' || type == 'trip_update';
 
   /// Rev 603 alerts with a page of their own (brief 3): the capacity
   /// alert, a departure with more aboard than listed, a driving flag, a
   /// dispute, a trip that left unpaid.
   bool get hasOwnPage => const {
         'capacity_alert',
+        'road_pickup',
         'departed_more_than_listed',
         'driving_flag',
         'dispute_raised',

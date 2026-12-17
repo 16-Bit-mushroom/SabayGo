@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/design/components/status_chip.dart';
+import '../../core/design/components/ticking.dart';
 import '../../core/design/tokens.dart';
 import '../../core/offline/seat_mark_queue.dart';
 import '../../data/repositories/operations_repository.dart';
@@ -16,6 +17,51 @@ import '../../data/repositories/operations_repository.dart';
 final _peso = NumberFormat.currency(locale: 'en_PH', symbol: '₱', decimalDigits: 2);
 final _time = DateFormat('h:mm a');
 const _tabular = [FontFeature.tabularFigures()];
+
+/// How long the van may still wait for passengers: A2Z's limit is 2 h 30,
+/// then it leaves full or not (17 Dec 2026). Words first, colour second;
+/// nothing when there is no wait to show. Counts down by itself.
+class WaitLine extends StatelessWidget {
+  const WaitLine(this.trip, {super.key, this.paidNow});
+  final CrewTrip trip;
+
+  /// Seats paid by this screen's own list, fresher than the trip's.
+  final int? paidNow;
+
+  static Color colourOf(WaitState state) => switch (state) {
+        WaitState.mustLeave => AppColors.danger,
+        WaitState.full => AppColors.success,
+        WaitState.loading => AppColors.textMuted,
+      };
+
+  @override
+  Widget build(BuildContext context) => Ticking(builder: (context, now) {
+        final wait = trip.wait(now, paidNow: paidNow);
+        if (wait == null) return const SizedBox.shrink();
+        final (words, state) = wait;
+        return Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Row(children: [
+            Icon(
+                switch (state) {
+                  WaitState.mustLeave => Icons.departure_board,
+                  WaitState.full => Icons.check_circle_outline,
+                  WaitState.loading => Icons.hourglass_bottom,
+                },
+                size: 18,
+                color: colourOf(state)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(words,
+                  style: TextStyle(
+                      color: colourOf(state),
+                      fontSize: 14,
+                      fontWeight: state == WaitState.loading ? FontWeight.w500 : FontWeight.w700)),
+            ),
+          ]),
+        );
+      });
+}
 
 /// A white card with a green edge, a title and an optional chip: the
 /// app's card (mobile/DESIGN.md). [alert] is for something that blocks

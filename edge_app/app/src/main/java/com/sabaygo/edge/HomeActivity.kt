@@ -309,7 +309,8 @@ class HomeActivity : ComponentActivity() {
             Live.sessionError != null -> "Server: ${Live.sessionError}"
             s == null -> "Connecting to the server…"
             s.vanId == null -> "In the office: not checked out to a van."
-            else -> "Van ${s.plate}  ·  Dispatcher ${s.dispatcher ?: "none"}"
+            else -> (s.route?.let { "Camera · $it\n" } ?: "") +
+                "Van ${s.plate}  ·  " + (s.dispatcher?.let { "Dispatcher $it" } ?: "No Dispatcher, camera only")
         }
         if (Live.running) {
             lines += when {

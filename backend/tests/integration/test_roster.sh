@@ -172,7 +172,7 @@ done
 is "$(up PUT /fleet/vans/$VAN1/photos/right image "$TMP/van.png" "$CT")" 200 \
    "cashier uploads the fourth photo"
 URL=$(j "['photo_right_url']" < /tmp/resp.json)
-is "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8000$URL")" 200 "photo is served"
+is "$(curl -s -o /dev/null -w '%{http_code}' "${API%/api/v1}$URL")" 200 "photo is served"
 is "$(code PATCH /fleet/vans/$VAN1/validation '{"validation_status":"validated"}' "$OT")" 200 \
    "with four photos the van validates"
 up PUT /fleet/vans/$VAN1/photos/front image "$TMP/van.png" "$CT" >/dev/null

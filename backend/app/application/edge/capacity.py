@@ -15,13 +15,14 @@ mark themselves crew. Before and after departure alike.
              completes the trip, dated by that alighting, as the
              Dispatcher's Arrived does; the phone then pauses.
 
-  road       after departure, each boarding alerts the Terminal Manager
-             once, with its time, the general place and the number aboard
-             (1 Dec 2026): the driver may fill on the road the seats the
-             full-van 15 % paid for (`finance/statement.py`), and the
-             camera's count is the check on him.
+  road       after departure, each passenger picked up on the road alerts
+             the Terminal Manager once, with the time, the general place,
+             the number aboard and the 15 % that is missing for them (17
+             Dec 2026). Someone coming back after a stop, or a home-pickup
+             passenger, is not one (`missing_share.py`).
 
-None prices anything: the 15 % is fixed at the terminal.
+None charges anything: the Terminal Manager decides on the missing 15 %
+after the trip.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.edge.missing_share import MissingShares
 from app.application.notifications.service import NotificationService, trip_label
 from app.application.operations.trip_lifecycle import TripLifecycle
 from app.application.tracking.nahgm import TrackingService
@@ -72,10 +74,10 @@ class Ride:
             if aboard > trip.seat_capacity and not above:
                 await self._alert(trip, e, aboard)
             above = aboard > trip.seat_capacity
-            # 1 Dec 2026: a boarding on the road is the driver filling seats
-            # the full-van 15 % already paid for -- alerted, never priced.
-            if departed is not None and e.event_type == "board" and e.event_at >= departed:
-                await self._road_pickup(trip, e, aboard)
+        if departed is not None:
+            aboard_at = {e.event_id: n for e, n in counted}
+            for e in await MissingShares(self.session).road_pickups(trip, events):
+                await self._road_pickup(trip, e, aboard_at[e.event_id])
 
         last, aboard = counted[-1]
         if (trip.status == TripStatus.DEPARTED.value and departed is not None
@@ -92,15 +94,18 @@ class Ride:
         )).first() is not None
 
     async def _road_pickup(self, trip: Trip, event: PassengerEvent, aboard: int) -> None:
-        """One alert to the Terminal Manager per boarding after departure."""
+        """One alert to the Terminal Manager per passenger picked up on the
+        road, with the 15 % missing for them."""
         if await self._alerted("road_pickup", event):
             return
         where = await self._place(trip, event)
+        share = await MissingShares(self.session).one_person(trip)
         await NotificationService(self.session).notify_staff(
             type="road_pickup", title="Picked up on the road",
             message=(f"{trip_label(trip)}: a passenger boarded at {event.event_at:%H:%M:%S}, "
-                     f"{where}; {aboard} of {trip.seat_capacity} aboard. The fare is the "
-                     "driver's: the trip's 15 % was paid for a full van."),
+                     f"{where}; {aboard} of {trip.seat_capacity} aboard. Not on the passenger "
+                     "list"
+                     + (f": ₱{share:,.2f} of A2Z's 15 % is missing." if share is not None else ".")),
             roles=(Role.TERMINAL_MANAGER,),
             entity=("passenger_event", event.event_id),
         )

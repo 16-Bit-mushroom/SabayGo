@@ -332,13 +332,19 @@ class _PolicyEditorScreenState extends State<PolicyEditorScreen> {
             'with +63, e.g. +639171234567.',
         unset: 'an SOS is recorded on Emergencies, but nobody is texted.'),
     'start_opens_minutes': _Words('When Start opens', 'Trips and payment',
-        'How long before departure the Start button appears on a trip.'),
+        'How long before departure the Start button appears on a trip. It appears earlier once every seat is paid.'),
+    'max_wait_minutes': _Words('Longest a van waits for passengers', 'Trips and payment',
+        'Loading opens this long before the trip time. At the trip time the van must leave, full or not, and '
+            'the Dispatcher and the office are told.'),
     'remittance_rate_pct': _Words('A2Z\'s share (percent)', 'Trips and payment',
-        'Handed to the Cashier before Start. On a route trip it is this percent of a full van: the seats '
-            'times the full-route fare, whoever boards. A rental pays this percent of its fee.'),
+        'Handed to the Cashier before Start: this percent of each passenger\'s fare. A rental pays this '
+            'percent of its fee.'),
+    'fare_rule': _Words('What a passenger pays', 'Trips and payment',
+        'one_price: the route\'s full price, wherever they get off (from 17 Dec 2026). by_drop_off: the fare '
+            'to their own stop. A seat already reserved keeps its fare.'),
     'fee_basis': _Words('How A2Z\'s share is counted', 'Trips and payment',
-        'full_van: on a full van, the seats times the full-route fare (from 1 Dec 2026). fares: on each '
-            'paid fare (the rule before then). A van\'s statement keeps the rule it opened under.'),
+        'fares: on each passenger\'s fare (from 17 Dec 2026). full_van: on a full van, the seats times the '
+            'route\'s price, whoever boards (1 to 17 Dec). A van\'s statement keeps the rule it opened under.'),
     'dcott_ticket_fee': _Words('DCOTT ticket per trip', 'Trips and payment',
         'Charged for every trip once it has a van, even with nobody on the list. Part of the terminal fees '
             'Start waits for.'),

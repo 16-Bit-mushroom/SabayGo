@@ -82,9 +82,11 @@ walkin() { code POST /bookings/walk-in "{\"trip_id\":\"$1\",\"boarding_stop\":1,
 
 STAMP=$(date +%s)
 OT=$(login manager); CT=$(login cashier); DT=$(login dispatcher)
-# These checks are the per-fare rule (fee_basis 'fares'), which statements
-# opened before 1 Dec 2026 keep; the full-van rule is test_full_van_fee.sh.
+# These checks are the per-fare rule (fee_basis 'fares'); the full-van rule
+# is test_full_van_fee.sh. Their amounts are fares by drop-off, the earlier
+# fare_rule; one price per route is test_one_price.sh.
 code PUT /config/policies/fee_basis '{"policy_value":"fares"}' "$OT" >/dev/null
+code PUT /config/policies/fare_rule '{"policy_value":"by_drop_off"}' "$OT" >/dev/null
 D2T=$(login dispatcher2); D5T=$(login dispatcher5)
 [ -n "$OT" ] && [ -n "$CT" ] && [ -n "$DT" ] && [ -n "$D5T" ] \
   && ok "manager, cashier and dispatchers signed in" || { bad "login"; exit 1; }

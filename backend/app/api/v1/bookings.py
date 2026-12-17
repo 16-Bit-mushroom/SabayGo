@@ -23,11 +23,17 @@ from app.core.exceptions import NotFoundError, PolicyViolationError
 from app.domain.enums import BookingType, CancelReason, Role
 from app.infrastructure.models import Booking as BookingRow
 from app.infrastructure.models import AssistedPickup, RouteStop, Terminal, Trip
+from app.infrastructure.repositories.fare_repository import FareRepository
 from app.infrastructure.repositories.policy_repository import PolicyRepository
 from app.infrastructure.repositories.seat_repository import SeatRepository
 from app.domain.value_objects import Segment
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
+
+# Who takes a trip's cash: its Dispatcher, the Terminal Manager stepping in,
+# and on a camera-only trip the Cashier. The role opens the door;
+# `assert_assigned_to_trip` decides on the trip itself.
+COLLECTS = require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER, Role.CASHIER)
 
 
 class ReserveRequest(BaseModel):
@@ -114,7 +120,7 @@ async def reserve(
     "/walk-in",
     response_model=BookingResponse,
     status_code=201,
-    dependencies=[Depends(require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER))],
+    dependencies=[Depends(COLLECTS)],
 )
 async def log_walk_in(
     payload: WalkInRequest, session: SessionDep, user: CurrentUser
@@ -162,6 +168,7 @@ async def log_walk_in(
                 payment_status=row.payment_status,
             )
 
+    await assert_assigned_to_trip(session, trip_id=payload.trip_id, user=user)
     checks = ListCheck(session)
     event = None
     if payload.for_event_id is not None:
@@ -235,6 +242,12 @@ class MyBookingOut(BaseModel):
     boarding_terminal: str
     alighting_terminal: str
     fare_amount: Decimal
+    # The seat was charged the route's one price, the same for every
+    # drop-off (045), so the app can say why the fare is not a shorter
+    # ride's. False on a seat reserved while fares went by drop-off.
+    one_price: bool = False
+    # No Dispatcher on this trip: the passenger pays the Cashier (049).
+    camera_only: bool = False
     status: str
     # The trip's own state (12 Nov). A paid seat is 'boarded' from Depart
     # on, and stays the passenger's current trip -- tracking, the SOS --
@@ -299,6 +312,8 @@ async def _render_bookings(
     checkin_window = timedelta(minutes=await policies.get_int("checkin_window_minutes"))
     unpaid_cutoff = timedelta(minutes=await policies.get_int("unpaid_cutoff_min"))
     now = app_tz.now()
+    fares = FareRepository(session)
+    one_price = await fares.one_price()
     active = {"pending", "confirmed", "checked_in"}
     out: list[MyBookingOut] = []
     ids = [b.booking_id for b, _ in rows]
@@ -338,6 +353,9 @@ async def _render_bookings(
                     (trip.route_id, booking.alighting_stop_sequence), ""
                 ),
                 fare_amount=booking.fare_amount,
+                camera_only=bool(trip.camera_only),
+                one_price=one_price and trip.route_id is not None
+                and booking.fare_amount == await fares.full_route(trip.route_id, trip.service_date),
                 status=booking.status,
                 trip_status=trip.status,
                 payment_status=booking.payment_status,
@@ -457,7 +475,7 @@ def _seat_out(seat: SeatOnList) -> SeatOnListOut:
 @router.get(
     "/trip/{trip_id}/seats",
     response_model=list[SeatOnListOut],
-    dependencies=[Depends(require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER))],
+    dependencies=[Depends(COLLECTS)],
 )
 async def seats_on_trip(
     trip_id: str, session: SessionDep, user: CurrentUser, q: str | None = None
@@ -475,7 +493,7 @@ async def seats_on_trip(
 @router.post(
     "/{booking_id}/mark-paid",
     response_model=MarkPaidResponse,
-    dependencies=[Depends(require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER))],
+    dependencies=[Depends(COLLECTS)],
 )
 async def mark_paid(
     booking_id: str,
@@ -532,7 +550,7 @@ async def cancel(
 @router.post(
     "/{booking_id}/dispatcher-cancel",
     response_model=CancelResponse,
-    dependencies=[Depends(require_roles(Role.DISPATCHER, Role.TERMINAL_MANAGER))],
+    dependencies=[Depends(COLLECTS)],
 )
 async def dispatcher_cancel(
     booking_id: str,
