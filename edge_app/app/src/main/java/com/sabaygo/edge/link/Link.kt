@@ -141,6 +141,8 @@ data class SessionInfo(
     val vanId: String?,
     val plate: String?,
     val dispatcher: String?,
+    /** The route of the trip it counts for: what this camera is named after. */
+    val route: String?,
     val counting: Boolean,
     val tripId: String?,
     val layout: DoorLayout?,
@@ -152,6 +154,7 @@ data class SessionInfo(
             vanId = j.optStringOrNull("van_id"),
             plate = j.optStringOrNull("plate_number"),
             dispatcher = j.optStringOrNull("dispatcher_name"),
+            route = j.optStringOrNull("route_name"),
             counting = j.getBoolean("counting"),
             tripId = j.optStringOrNull("trip_id"),
             layout = j.optJSONObject("door_layout")?.let(::layoutFrom),

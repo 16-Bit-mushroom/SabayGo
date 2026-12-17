@@ -60,9 +60,9 @@ class TripDetailsSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The fare, at the size of the decision it drives. Exact, from
-            // the LTFRB pairwise terminal matrix for this pair of stops --
-            // not distance-based and not dynamic, so it is not hedged.
+            // The fare, at the size of the decision it drives. Exact: the
+            // route's one price, or the fare for this pair of stops -- not
+            // distance-based and not dynamic, so it is not hedged.
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -70,8 +70,10 @@ class TripDetailsSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Fare for this journey', style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w600)),
-                      Text('Set by LTFRB for these two terminals', style: text.bodySmall),
+                      Text(trip.onePrice ? 'One price for this route' : 'Fare for this journey',
+                          style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w600)),
+                      Text(trip.onePrice ? 'The same wherever you get off' : 'Set by LTFRB for these two terminals',
+                          style: text.bodySmall),
                     ],
                   ),
                 ),
@@ -117,11 +119,11 @@ class TripDetailsSheet extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               // Cash only (rev 721): there is no next payment screen, and the
               // exact pay-before time is the server's, shown once reserved.
-              const StatusBand(
+              StatusBand(
                 tone: StatusTone.warning,
                 icon: Icons.payments_outlined,
                 title: 'Cash at the terminal',
-                body: 'You pay the Dispatcher in cash at the terminal. A seat still unpaid by its '
+                body: 'You pay ${trip.collector} in cash at the terminal. A seat still unpaid by its '
                     'pay-before time goes to someone else; you see the time once you reserve.',
               ),
             ],

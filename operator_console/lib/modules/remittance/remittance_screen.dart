@@ -204,6 +204,7 @@ class _StatementPanel extends StatelessWidget {
               _row(context, 'A2Z\'s ${s.ratePct.toStringAsFixed(0)} %', s.remittanceOwed),
               _row(context, 'DCOTT tickets, ${_trips(s)} × ${peso.format(s.dcottTicketFee)}', s.dcottFees),
               _row(context, 'Parking', s.parkingFee),
+              if (s.missingShare > 0) _row(context, 'Missing 15 %, from the camera', s.missingShare),
               if (s.heldShare > 0) _row(context, 'Held from a trip that left unpaid', s.heldShare),
               _row(context, 'Total fees', s.terminalFeesOwed, total: true),
               _row(context, 'Total paid', s.settledAmount),

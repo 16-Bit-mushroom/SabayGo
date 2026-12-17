@@ -46,6 +46,7 @@ from app.application.notifications.service import (
     NotificationService,
     trip_label,
 )
+from app.application.operations.guards import takes_the_cash
 from app.core.exceptions import (
     ConflictError,
     NoSeatAvailableError,
@@ -244,7 +245,7 @@ class CashDesk:
                 title="Paid: your seat is confirmed",
                 message=(
                     f"Seat {booking.booking_code} is paid: "
-                    f"₱{booking.fare_amount:,.2f} in cash to the Dispatcher. "
+                    f"₱{booking.fare_amount:,.2f} in cash to {takes_the_cash(trip)}. "
                     "Show this code at the van door before it leaves at "
                     f"{_clock(trip.departure_datetime)}."
                 ),
@@ -282,7 +283,7 @@ class CashDesk:
                 booking, trip,
                 detail=(
                     "The seat was released at the cutoff and the trip is now "
-                    "full. Settle the fare with the Dispatcher and the "
+                    f"full. Settle the fare with {takes_the_cash(trip)} and the "
                     "passenger."
                 ),
             )
@@ -379,7 +380,10 @@ class CashDesk:
         if booking.passenger_user_id != user.user_id:
             raise NotFoundError("Booking not found.")
         if booking.payment_status == PaymentStatus.PAID.value:
+            trip = await self.session.get(Trip, booking.trip_id)
             raise PolicyViolationError(
+                f"This seat is paid. Ask {takes_the_cash(trip)} at the terminal to cancel it, "
+                "so the cash can be handed back to you." if trip.camera_only else
                 "This seat is paid. Message the Dispatcher to cancel it, so "
                 "the cash can be handed back to you."
             )
@@ -444,7 +448,8 @@ class CashDesk:
                 user_id=booking.passenger_user_id,
                 title="Reservation cancelled",
                 message=(
-                    f"The Dispatcher cancelled seat {booking.booking_code}. "
+                    f"{'The Cashier' if trip.camera_only else 'The Dispatcher'} "
+                    f"cancelled seat {booking.booking_code}. "
                     "Any cash you had already paid is returned to you at the "
                     "terminal."
                 ),

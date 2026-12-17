@@ -56,6 +56,12 @@ class RouteStop {
       );
 }
 
+/// What a Dispatcher picker holds when none is free: the camera stands in
+/// and the Cashier takes the cash (A2Z's interview, 17 Dec 2026). Not a
+/// person's id; the repository sends it as `camera_only`.
+const cameraOnlyId = 'camera-only';
+const cameraOnlyLabel = 'Camera only (no Dispatcher)';
+
 /// One trip on the office's trip board (GET /config/trips): live status,
 /// crew and passenger counts -- what each Dispatcher sees, all at once.
 class TripBoardEntry {
@@ -85,6 +91,9 @@ class TripBoardEntry {
     this.overrideAt,
     this.overrideNote,
     this.fullVanShare,
+    this.loadingOpensAt,
+    this.paid = 0,
+    this.cameraOnly = false,
     required this.paymentStatus,
     required this.seatCapacity,
     required this.booked,
@@ -109,6 +118,13 @@ class TripBoardEntry {
   /// The van's owner, who drives it. A name beside the plate, never a user.
   final String? operatorName;
   final String? dispatcherName;
+
+  /// No Dispatcher: the camera watches the van, the Cashier takes the cash.
+  final bool cameraOnly;
+
+  /// What the Dispatcher picker shows as chosen: a person, the camera
+  /// only, or nothing yet.
+  String? get dispatcherChoice => cameraOnly ? cameraOnlyId : dispatcherId;
 
   // The lifecycle (rev 468, brief 4): assignment at the van's turn, the
   // start (by a person, or by the system and then held for review), the
@@ -136,7 +152,23 @@ class TripBoardEntry {
   final double? fullVanShare;
   bool get wasOverridden => overrideAt != null;
 
-  bool get isAssigned => vanId != null && dispatcherId != null;
+  /// The waiting limit (17 Dec 2026): loading opens 2 h 30 before the trip
+  /// time, when the van must leave. Null on a rental.
+  final DateTime? loadingOpensAt;
+
+  /// Seats marked Paid: once all are, the van may leave early.
+  final int paid;
+
+  /// Where a van still at the terminal stands in its wait; null before its
+  /// loading opens, without a van, once it has left, or on a rental.
+  WaitState? wait(DateTime now) {
+    if (loadingOpensAt == null || vanId == null || (status != 'scheduled' && status != 'boarding')) return null;
+    if (!now.isBefore(departureDatetime)) return WaitState.mustLeave;
+    if (now.isBefore(loadingOpensAt!)) return null;
+    return paid >= seatCapacity ? WaitState.full : WaitState.loading;
+  }
+
+  bool get isAssigned => vanId != null && dispatcherChoice != null;
   bool get awaitsReview => startReviewStatus == 'pending';
   final int seatCapacity;
   final int booked;
@@ -163,6 +195,7 @@ class TripBoardEntry {
         plateNumber: j['plate_number'] as String?,
         operatorName: j['operator_name'] as String?,
         dispatcherName: j['dispatcher_name'] as String?,
+        cameraOnly: j['camera_only'] as bool? ?? false,
         assignedByName: j['assigned_by_name'] as String?,
         startOpensAt: DateTime.parse(j['start_opens_at'] as String),
         startMode: j['start_mode'] as String?,
@@ -178,6 +211,9 @@ class TripBoardEntry {
         overrideAt: j['override_at'] == null ? null : DateTime.parse(j['override_at'] as String),
         overrideNote: j['override_note'] as String?,
         fullVanShare: j['full_van_share'] == null ? null : double.parse(j['full_van_share'].toString()),
+        loadingOpensAt:
+            j['loading_opens_at'] == null ? null : DateTime.parse(j['loading_opens_at'] as String),
+        paid: j['paid'] as int? ?? 0,
         seatCapacity: j['seat_capacity'] as int,
         booked: j['booked'] as int,
         checkedIn: j['checked_in'] as int,
@@ -190,6 +226,8 @@ class TripBoardEntry {
         phoneSilent: j['phone_silent'] as bool?,
       );
 }
+
+enum WaitState { loading, full, mustLeave }
 
 /// The Dispatcher's manifest (GET /trips/{id}/manifest), read by the office.
 /// Same endpoint, same fields, so the two screens cannot disagree.
@@ -258,6 +296,72 @@ class ManifestPassenger {
       );
 }
 
+/// A seat as the counter sees it (`GET /bookings/trip/{id}/seats`).
+class CounterSeat {
+  const CounterSeat({
+    required this.bookingId,
+    required this.bookingCode,
+    required this.name,
+    required this.alightingStop,
+    required this.fare,
+    required this.walkIn,
+    required this.status,
+    required this.paid,
+  });
+
+  final String bookingId;
+  final String bookingCode;
+  final String? name;
+  final int alightingStop;
+  final double fare;
+  final bool walkIn;
+  final String status;
+  final bool paid;
+
+  /// Pressed "I'm here to pay" at the terminal and has not paid yet.
+  bool get hereToPay => !paid && status == 'checked_in';
+
+  /// A walk-in is aboard from the moment it is listed, so it stays.
+  bool get canCancel => status == 'confirmed' || status == 'checked_in';
+
+  factory CounterSeat.fromJson(Map<String, dynamic> j) => CounterSeat(
+        bookingId: j['booking_id'] as String,
+        bookingCode: j['booking_code'] as String,
+        name: j['passenger_name'] as String?,
+        alightingStop: j['alighting_stop'] as int,
+        fare: double.parse(j['fare_amount'].toString()),
+        walkIn: j['booking_type'] != 'app',
+        status: j['status'] as String,
+        paid: j['payment_status'] == 'paid',
+      );
+}
+
+/// The camera's count against the list (`GET /trips/{id}/door-check`).
+class DoorCheck {
+  const DoorCheck({required this.aboard, required this.listed, required this.excess, required this.pending});
+
+  /// Null when the camera has counted nothing it can stand by.
+  final int? aboard;
+  final int listed;
+
+  /// More aboard than listed, less those with a reason.
+  final int excess;
+
+  /// Boardings not on the list and not answered for yet: (event, when).
+  final List<(String, DateTime)> pending;
+
+  factory DoorCheck.fromJson(Map<String, dynamic> j) => DoorCheck(
+        aboard: j['aboard'] as int?,
+        listed: j['listed'] as int,
+        excess: j['excess'] as int,
+        pending: [
+          for (final u in (j['unlisted'] as List).cast<Map<String, dynamic>>())
+            if (u['resolution_status'] == 'pending')
+              (u['event_id'] as String, DateTime.parse(u['event_at'] as String))
+        ],
+      );
+}
+
 class TripStop {
   const TripStop({required this.sequence, required this.name});
   final int sequence;
@@ -317,14 +421,18 @@ class DispatchRepository {
         // Local wall time, no zone: the server reads naive times as Manila.
         'departure_datetime': departure.toIso8601String(),
         if (vanId != null) 'van_id': vanId,
-        if (dispatcherId != null) 'dispatcher_id': dispatcherId,
+        ..._dispatcher(dispatcherId),
       });
 
-  Future<void> assign(String tripId, {String? vanId, String? dispatcherId}) =>
-      _api.put('/trips/$tripId/assignment', body: {
-        'van_id': vanId,
-        'dispatcher_id': dispatcherId,
-      });
+  /// The whole assignment: what is null is cleared, so a caller changing
+  /// one passes the trip's other (`TripActions.assign`). [dispatcherId]
+  /// may be [cameraOnlyId].
+  Future<void> assign(String tripId, {required String? vanId, required String? dispatcherId}) =>
+      _api.put('/trips/$tripId/assignment', body: {'van_id': vanId, ..._dispatcher(dispatcherId)});
+
+  static Map<String, dynamic> _dispatcher(String? choice) => choice == cameraOnlyId
+      ? {'camera_only': true}
+      : {if (choice != null) 'dispatcher_id': choice};
 
   /// Starts the trip. Returns the warnings for the person who started it:
   /// an expired licence, no phone with the van. A start is never refused
@@ -336,6 +444,53 @@ class DispatchRepository {
   }
 
   Future<void> depart(String tripId) => _api.post('/trips/$tripId/depart');
+
+  /// The trip is over. The Dispatcher's tap, or the office's on a trip
+  /// that has none.
+  Future<void> arrive(String tripId) => _api.post('/trips/$tripId/arrive');
+
+  // ------------------------------------------------------- the counter
+  // On a camera-only trip the Cashier does at the counter what a
+  // Dispatcher does at the van: the same endpoints, which refuse the
+  // Cashier on any other trip.
+
+  /// The trip's seats, unpaid first; cancelled ones are not on it.
+  Future<List<CounterSeat>> seats(String tripId) async => [
+        for (final s in await _api.get('/bookings/trip/$tripId/seats') as List)
+          CounterSeat.fromJson(s as Map<String, dynamic>)
+      ];
+
+  Future<void> markPaid(String bookingId) => _api.post('/bookings/$bookingId/mark-paid', body: {});
+
+  /// A paid seat is cancelled because its passenger asked, and the cash is
+  /// handed back; an unpaid one because nobody came for it.
+  Future<void> cancelSeat(CounterSeat seat) => _api.post('/bookings/${seat.bookingId}/dispatcher-cancel',
+      body: {'reason': seat.paid ? 'passenger_asked_dispatcher' : 'forgot_to_cancel'});
+
+  /// Lists a cash passenger. The server sets the fare; [forEventId] is the
+  /// unlisted boarding this person was.
+  Future<void> addWalkIn(String tripId, {required int alightingStop, String? name, String? forEventId}) =>
+      _api.post('/bookings/walk-in', body: {
+        'trip_id': tripId,
+        'boarding_stop': 1,
+        'alighting_stop': alightingStop,
+        if (name != null && name.isNotEmpty) 'name': name,
+        if (forEventId != null) 'for_event_id': forEventId,
+      });
+
+  /// The fare from the starting terminal to each stop, to show before the
+  /// cash is taken. A preview: the server charges its own.
+  Future<Map<int, double>> faresFromStart(String tripId) async => {
+        for (final f in (await _api.get('/trips/$tripId/fares') as List).cast<Map<String, dynamic>>())
+          if (f['from_stop_sequence'] == 1)
+            f['to_stop_sequence'] as int: double.parse(f['fare_amount'].toString())
+      };
+
+  Future<DoorCheck> doorCheck(String tripId) async =>
+      DoorCheck.fromJson(await _api.get('/trips/$tripId/door-check') as Map<String, dynamic>);
+
+  Future<void> explainBoarding(String eventId, String note) =>
+      _api.post('/door-events/$eventId/explain', body: {'note': note});
 
   Future<void> reviewStart(String tripId, {String? vanId, String? note}) =>
       _api.post('/trips/$tripId/start-review', body: {

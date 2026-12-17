@@ -362,7 +362,7 @@ class _LoadingList extends StatelessWidget {
   }
 }
 
-/// Waiting by the road: the vans that have left, and their seats (1 Dec).
+/// Where the vans that have left are now (1 Dec).
 class _RoadCard extends StatelessWidget {
   const _RoadCard();
 
@@ -372,7 +372,7 @@ class _RoadCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, AppSpacing.md, AppSpacing.gutter, 0),
       child: AppCard(
-        semanticLabel: 'Vans on the road. See the vans that have left and their free seats',
+        semanticLabel: 'Vans on the road. See where the vans that have left are now',
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RoadMapScreen())),
         child: Row(children: [
           const Icon(Icons.airport_shuttle_outlined, color: AppColors.primary),
@@ -380,7 +380,7 @@ class _RoadCard extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Vans on the road', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-              Text('Waiting by the road? See the vans that have left and their free seats.',
+              Text('See where the vans that have left are now.',
                   style: text.bodySmall),
             ]),
           ),

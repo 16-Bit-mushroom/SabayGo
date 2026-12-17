@@ -12,7 +12,7 @@ import '../../viewmodels/auth_provider.dart';
 /// Cashier, the Dispatcher or the Terminal Manager records it (from
 /// Driving Flags here, or the Dispatcher's app); only the Terminal Manager
 /// decides -- upheld or rejected -- with a note. Since 1 Dec 2026 a fare
-/// line is not disputed (the 15 % is fixed on a full van); fare-line
+/// line is not disputed (the list is corrected before the fees are paid); fare-line
 /// disputes recorded before then still show, and are decided as before.
 class DisputesScreen extends StatefulWidget {
   const DisputesScreen({super.key});

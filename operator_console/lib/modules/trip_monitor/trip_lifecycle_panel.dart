@@ -66,7 +66,8 @@ class TripLifecyclePanel extends StatelessWidget {
 
     final facts = <(IconData, String, Color?)>[
       if (t.assignedByName != null)
-        (Icons.how_to_reg_outlined, 'Van and Dispatcher assigned by ${t.assignedByName}', null)
+        (Icons.how_to_reg_outlined, '${t.cameraOnly ? 'Van, with its camera only,' : 'Van and Dispatcher'} '
+            'assigned by ${t.assignedByName}', null)
       else if (scheduled && !besideSheet)
         (Icons.hourglass_empty, 'Not assigned yet. Assign the van and the Dispatcher at the van\'s turn.',
             AppColors.warning),
@@ -76,7 +77,7 @@ class TripLifecyclePanel extends StatelessWidget {
       else if (t.startMode != null)
         (Icons.smart_toy_outlined,
             'Started by the system at ${_time.format(t.startedAt!)}: nobody started it in time'
-                '${t.dispatcherId == null ? ' · No Dispatcher' : ''}',
+                '${t.dispatcherChoice == null ? ' · No Dispatcher' : ''}',
             t.awaitsReview ? AppColors.warning : null),
       if (t.awaitsReview)
         (Icons.rule, 'Waiting for the Terminal Manager\'s review. Left off the daily statement until then.',
@@ -161,7 +162,7 @@ class TripLifecyclePanel extends StatelessWidget {
           ),
         Tooltip(
           message: !t.isAssigned
-              ? 'Assign a van and a Dispatcher first'
+              ? 'Assign a van and a Dispatcher, or the camera only, first'
               : feesBlock
                   ? 'Start waits for the terminal fees: the Cashier records the payment, '
                       'or the Terminal Manager lifts the block'
@@ -276,7 +277,7 @@ class TripLifecyclePanel extends StatelessWidget {
     final dispatch = context.read<DispatchRepository>();
     final picked = await showDialog<(String?, String?)>(
       context: context,
-      builder: (_) => _AssignDialog(vanId: trip.vanId, dispatcherId: trip.dispatcherId),
+      builder: (_) => _AssignDialog(vanId: trip.vanId, dispatcherId: trip.dispatcherChoice),
     );
     if (picked == null || !context.mounted) return;
     await _run(context, () => dispatch.assign(trip.tripId, vanId: picked.$1, dispatcherId: picked.$2),
@@ -399,7 +400,7 @@ class _AssignDialogState extends State<_AssignDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('Validated vans and Dispatchers only. The Dispatcher can mark reservations Paid '
-                    'and list walk-ins from now on.', style: Theme.of(context).textTheme.bodySmall),
+                    'and list walk-ins from now on. With the camera only, the Cashier does.', style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: AppSpacing.md),
                 DropdownButtonFormField<String>(
                   decoration: const InputDecoration(labelText: 'Van'),
@@ -412,8 +413,13 @@ class _AssignDialogState extends State<_AssignDialog> {
                 DropdownButtonFormField<String>(
                   decoration: const InputDecoration(labelText: 'Dispatcher'),
                   isExpanded: true,
-                  initialValue: crew.any((s) => s.userId == _dispatcherId) ? _dispatcherId : null,
-                  items: [for (final s in crew) DropdownMenuItem(value: s.userId, child: Text(s.fullName))],
+                  initialValue: _dispatcherId == cameraOnlyId || crew.any((s) => s.userId == _dispatcherId)
+                      ? _dispatcherId
+                      : null,
+                  items: [
+                    for (final s in crew) DropdownMenuItem(value: s.userId, child: Text(s.fullName)),
+                    const DropdownMenuItem(value: cameraOnlyId, child: Text(cameraOnlyLabel)),
+                  ],
                   onChanged: (v) => setState(() => _dispatcherId = v),
                 ),
               ],

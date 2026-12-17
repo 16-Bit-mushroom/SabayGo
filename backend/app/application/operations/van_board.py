@@ -79,6 +79,7 @@ class VanState:
     trip_status: str | None = None
     departure_datetime: datetime | None = None
     dispatcher_name: str | None = None
+    camera_only: bool = False
     aboard: int | None = None
     latitude: float | None = None
     longitude: float | None = None
@@ -181,6 +182,7 @@ class VanBoard:
                 row.route_name = trip.route.route_name if trip.route else "Van rental"
                 row.trip_status, row.departure_datetime = trip.status, trip.departure_datetime
                 row.dispatcher_name = names.get(trip.dispatcher_id)
+                row.camera_only = bool(trip.camera_only)
                 if trip.status in UNDER_WAY:
                     await self._watch(row, trip)
             board.append(row)

@@ -337,7 +337,8 @@ class DeviceCheckout(Base):
     checkout_id: Mapped[str] = mapped_column(UUID_PK, primary_key=True)
     device_id: Mapped[str] = mapped_column(ForeignKey("edge_devices.device_id"))
     van_id: Mapped[str] = mapped_column(ForeignKey("vans.van_id"))
-    dispatcher_id: Mapped[str] = mapped_column(ForeignKey("users.user_id"))
+    # NULL when the phone went out with a camera-only trip (049).
+    dispatcher_id: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
     checked_out_by: Mapped[str] = mapped_column(ForeignKey("users.user_id"))
     checked_out_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
     returned_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
@@ -451,6 +452,9 @@ class Trip(Base):
     # NULL until assigned at the van's turn (brief 4.2 rule 2).
     van_id: Mapped[str | None] = mapped_column(ForeignKey("vans.van_id"))
     dispatcher_id: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
+    # The camera stands in for a Dispatcher and the Cashier takes the cash
+    # (049); dispatcher_id is then NULL by the table's CHECK.
+    camera_only: Mapped[bool] = mapped_column(Boolean, default=False)
     assigned_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
     assigned_at: Mapped[dt.datetime | None] = mapped_column(DATETIME(fsp=6))
     # Copied at the start, so the record stays fixed if the roster changes.
@@ -656,10 +660,10 @@ class Remittance(Base):
     booked_income: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     walk_in_income: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     rate_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
-    # The rule the statement opened under (042): 'fares' (15 % of each paid
-    # fare, until 1 Dec 2026) or 'full_van' (a route trip's 15 % fixed on
-    # its seat capacity at the full-route fare).
-    fee_basis: Mapped[str] = mapped_column(String(8), default="full_van")
+    # The rule the statement opened under (042, 046): 'fares' (15 % of each
+    # paid fare) or 'full_van' (a route trip's 15 % fixed on its seat
+    # capacity at the full-route fare, the rule of 1-17 Dec 2026).
+    fee_basis: Mapped[str] = mapped_column(String(8), default="fares")
     remittance_owed: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     held_share: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     # The fixed terminal fees (rev 721 item 13): the DCOTT ticket in force
@@ -667,6 +671,9 @@ class Remittance(Base):
     dcott_ticket_fee: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
     dcott_fees: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
     parking_fee: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"))
+    # The 15 % of unlisted passengers the Terminal Manager billed (047), in
+    # the terminal fees beside the 15 % of the list.
+    missing_share: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     terminal_fees_owed: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     operator_share_owed: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     operator_share_given: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
@@ -685,6 +692,26 @@ class Remittance(Base):
     handed_over_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
     created_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
     updated_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
+
+
+class MissingShare(Base):
+    """The Terminal Manager's decision on a trip's missing 15 % (047): the
+    people the camera saw who are not on the paid list, billed to the van
+    or cleared with a reason. One per trip."""
+
+    __tablename__ = "missing_shares"
+
+    missing_share_id: Mapped[str] = mapped_column(UUID_PK, primary_key=True)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.trip_id"), unique=True)
+    remittance_id: Mapped[str] = mapped_column(ForeignKey("remittances.remittance_id"))
+    decision: Mapped[str] = mapped_column(String(8))
+    passenger_count: Mapped[int] = mapped_column(SmallInteger)
+    fare_per_passenger: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    rate_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    reason: Mapped[str | None] = mapped_column(String(255))
+    decided_by: Mapped[str] = mapped_column(ForeignKey("users.user_id"))
+    decided_at: Mapped[dt.datetime] = mapped_column(DATETIME(fsp=6))
 
 
 class RemittanceLine(Base):

@@ -620,6 +620,7 @@ class _TripManifestScreenState extends State<TripManifestScreen> {
             ),
           ),
         ]),
+        WaitLine(trip.copyWith(status: m.status), paidNow: m.totalBookings - m.unpaid),
         if (trip.rental == null) ...[
           const SizedBox(height: AppSpacing.md),
           TripCounts(

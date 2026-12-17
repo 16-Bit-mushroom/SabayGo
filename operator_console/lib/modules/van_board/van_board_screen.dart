@@ -234,7 +234,7 @@ class _VanCard extends StatelessWidget {
         const Divider(),
         const SizedBox(height: AppSpacing.sm),
         row('Trip', trip),
-        if (onTrip) row('Dispatcher', v.dispatcherName ?? 'Not assigned'),
+        if (onTrip) row('Dispatcher', v.cameraOnly ? 'None, camera only' : v.dispatcherName ?? 'Not assigned'),
         if (onTrip) row('Door camera', _count(v)),
         if (v.state == 'travelling')
           row('GPS',

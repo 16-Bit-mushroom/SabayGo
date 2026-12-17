@@ -25,6 +25,7 @@ class PaymentFacts {
     required this.operatorShareOver,
     this.intro,
     this.lines = const [],
+    this.cashierTookCash = false,
   });
 
   final String plate;
@@ -36,6 +37,10 @@ class PaymentFacts {
 
   /// One sentence on what recording does here, when it differs by page.
   final String? intro;
+
+  /// A trip with no Dispatcher: nobody handed the cash over, so nobody is
+  /// asked for.
+  final bool cashierTookCash;
 
   /// A trip's fare lines with A2Z's 15 % of each, when opened for a trip.
   final List<(String, double)> lines;
@@ -186,7 +191,7 @@ class _RecordPaymentDialogState extends State<_RecordPaymentDialog> {
               maxLength: 64,
               decoration: const InputDecoration(labelText: 'Receipt number (optional)'),
             ),
-            DropdownButtonFormField<String?>(
+            if (!f.cashierTookCash) DropdownButtonFormField<String?>(
               initialValue: _handedOverBy,
               decoration: const InputDecoration(labelText: 'Handed over by'),
               items: [

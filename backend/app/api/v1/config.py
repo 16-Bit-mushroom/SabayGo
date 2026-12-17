@@ -18,6 +18,7 @@ from sqlalchemy import and_, case, func, or_, select
 
 from app.api.v1.deps import MANAGER, OFFICE, CurrentUser, SessionDep
 from app.application.finance.statement import Statements
+from app.application.operations.waiting import WaitingLimit, paid_seats
 from app.application.scheduling.generate_trips import (
     CreateSpecialTripUseCase,
     GenerateDailyTripsUseCase,
@@ -841,6 +842,7 @@ class SpecialTripIn(BaseModel):
     departure_datetime: dt.datetime
     van_id: str | None = None
     dispatcher_id: str | None = None
+    camera_only: bool = False
     trip_label: str | None = None
     advance_booking_seat_cap: int | None = Field(default=None, ge=0, le=14)
 
@@ -856,6 +858,7 @@ async def create_special_trip(
         departure_datetime=payload.departure_datetime,
         van_id=payload.van_id,
         dispatcher_id=payload.dispatcher_id,
+        camera_only=payload.camera_only,
         trip_label=payload.trip_label,
         advance_booking_seat_cap=payload.advance_booking_seat_cap,
         by=user,
@@ -878,9 +881,17 @@ class TripBoardOut(BaseModel):
     # at the start once the trip has started.
     operator_name: str | None
     dispatcher_name: str | None
+    # The camera stands in for a Dispatcher, and the Cashier takes the cash.
+    camera_only: bool
     # The lifecycle (brief 4): who assigned and started it, and how.
     assigned_by_name: str | None
     start_opens_at: dt.datetime
+    # The waiting limit (17 Dec): loading opens 2 h 30 before the trip time,
+    # when the van must leave. None on a rental. `paid`: seats on the list;
+    # once they are all paid the van may leave early, and start_opens_at
+    # says so.
+    loading_opens_at: dt.datetime | None
+    paid: int
     start_mode: str | None
     started_by_name: str | None
     started_at: dt.datetime | None
@@ -970,7 +981,8 @@ async def trip_board(session: SessionDep, date: dt.date | None = None) -> list[T
         ).scalars()
     } if operator_ids else {}
 
-    opens = dt.timedelta(minutes=await PolicyRepository(session).get_int("start_opens_minutes"))
+    waiting = WaitingLimit(session)
+    paid = await paid_seats(session, ids)
     doors = dict((await session.execute(
         select(PassengerEvent.trip_id,
                func.sum(case((PassengerEvent.event_type == "board", 1), else_=-1)))
@@ -1007,8 +1019,11 @@ async def trip_board(session: SessionDep, date: dt.date | None = None) -> list[T
             plate_number=t.van_plate_number or (t.van.plate_number if t.van else None),
             operator_name=t.driver_name or (operators.get(t.van.operator_id) if t.van else None),
             dispatcher_name=names.get(t.dispatcher_id),
+            camera_only=bool(t.camera_only),
             assigned_by_name=names.get(t.assigned_by),
-            start_opens_at=t.departure_datetime - opens,
+            start_opens_at=await waiting.start_opens(t, paid=paid.get(t.trip_id, 0)),
+            loading_opens_at=await waiting.loading_opens(t),
+            paid=paid.get(t.trip_id, 0),
             start_mode=t.start_mode,
             started_by_name=names.get(t.started_by),
             started_at=t.started_at,

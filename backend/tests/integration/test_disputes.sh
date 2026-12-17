@@ -88,7 +88,7 @@ is "$(code POST /disputes '{"subject":"fare_line","operator_statement":"x"}' "$C
    "a fare-line dispute still has to name its line"
 is "$(dispute "$PT" fare_line "$A" "Not mine")" 403 "a passenger records no dispute"
 is "$(dispute "$CT" fare_line "$A" "No such passenger.")" 409 "the Cashier cannot record a dispute of a fare line"
-field "['detail']" | grep -q "Only a driving flag can be disputed" && ok "told why: the 15 % is fixed on a full van; only a driving flag" \
+field "['detail']" | grep -q "Only a driving flag can be disputed" && ok "told why: the list is corrected before the fees are paid; only a driving flag" \
   || bad "wording: $(field "['detail']")"
 is "$(dispute "$DT" fare_line "$A" "No such passenger.")" 409 "nor the trip's Dispatcher"
 

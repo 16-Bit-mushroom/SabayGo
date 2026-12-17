@@ -169,4 +169,26 @@ void main() {
       }
     });
   }
+
+  test('the waiting limit: loading, full, must leave', () {
+    final now = DateTime(2026, 12, 17, 6);
+    CrewTrip crew(DateTime when, {String? plate = 'LCT-9042', String status = 'scheduled', int paid = 0}) =>
+        CrewTrip.fromJson({
+          ...trip('W', when, plate: plate),
+          'status': status,
+          'paid': paid,
+          'loading_opens_at': when.subtract(const Duration(minutes: 150)).toIso8601String(),
+        });
+    final soon = now.add(const Duration(minutes: 42));
+    expect(crew(soon).wait(now), ('Leaves by 6:42 AM · 42 min left', WaitState.loading));
+    expect(crew(now.add(const Duration(minutes: 90))).wait(now)?.$1, 'Leaves by 7:30 AM · 1 h 30 min left');
+    expect(crew(soon, paid: 14).wait(now), ('Full, may leave now', WaitState.full));
+    expect(crew(soon, paid: 13).wait(now, paidNow: 14)?.$2, WaitState.full);
+    expect(crew(now).wait(now), ('Must leave now', WaitState.mustLeave));
+    expect(crew(now, status: 'boarding').wait(now)?.$2, WaitState.mustLeave);
+    // Nothing to say before loading opens, without a van, or once it has left.
+    expect(crew(now.add(const Duration(minutes: 151))).wait(now), isNull);
+    expect(crew(soon, plate: null).wait(now), isNull);
+    expect(crew(now, status: 'departed').wait(now), isNull);
+  });
 }

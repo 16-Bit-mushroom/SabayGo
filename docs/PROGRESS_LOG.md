@@ -3191,3 +3191,104 @@ its time limit (run at 22:34). App `flutter test` 177 pass; console
 analyze adds nothing, its test passes.
 Confirmed 2 Dec at 09:40: `test_trip_ticket.py` 59 passed, 0 failed on the
 Day 1 data.
+
+### UX audit, baseline: every task measured before the redesign (12 Dec)
+
+The owner wants the defence to show a system that is simple to use and
+does everything, and chose a full visual redesign, measured before and
+after (SUS with users, Nielsen's heuristics by review). This is phase 1 of
+that plan: the "before".
+
+- **The tasks**: `docs/UX_TASKS.md`, 44 tasks for the passenger, the
+  Dispatcher, the Cashier, the Terminal Manager and the camera phone, each
+  with how often it is done, where it starts, when it is done and a target
+  tap count. For the owner to review.
+- **The measuring tool**: `ux_eval/` (README there). It grew from the 11 Nov
+  UI run's driver: each task is a script in `ux_eval/tasks/`, run in the
+  real apps (console 1366 × 768, the phone app's web build 390 × 844) on
+  fresh data in a database of its own (`sabaygo_ux`; `prepare.sh`), and
+  counted: taps, typing, scrolls, screen changes, system wait, a
+  Keystroke-Level Model time. Controls are found by their accessibility
+  labels, so a redesign that keeps the labels keeps the scripts.
+- **The baseline**: `docs/UX_AUDIT.md` and `ux_eval/results/2026-12-12_baseline.*`.
+  35 tasks run, 33 finished; 22 over their target, mostly by a Refresh, a
+  scroll or a time picker. Heuristic scores: passenger app 26/40,
+  Dispatcher app 29/40, console as Cashier 25/40, as Terminal Manager 22/40.
+- **32 findings, ranked.** Four defects to fix before anyone else tests:
+  an SOS reaches the office without a banner (on Overview only the bell's
+  count shows it); a trip's row cannot keep a van and a Dispatcher (picking
+  one clears the other, `trip_sheet.dart` → `dispatch_repository.dart:323`);
+  a trip let go before its fees is badged "Terminal fees recorded"
+  (`trip_monitor_screen.dart:366`); Review Starts lists trips with nothing
+  to decide. Then the Dispatcher's screen not learning of the office's
+  actions, the list below the fold, the icon-only menu on a laptop, the top
+  bar overflowing at 1366 px, and the rest.
+- **Sweeps**: 22 screen strings and 5 server messages still say due, owed
+  or check-in; 10 raw colours are back in the console; the app's 177 tests
+  pass.
+
+Not measured, and why, is at the end of the audit (the camera phone's door
+events, driving flags, the offline queue, which the web build switches off).
+Nothing in the apps or the backend was changed. Next: the owner reviews the
+task list and the findings (the gate), then phase 2, the design direction.
+
+### Defense reviewer (17 Dec)
+
+`docs/DEFENSE_REVIEWER.md`, a study guide to the code for the group: the
+architecture, folders, libraries and database, the important functions
+with line links, the formulas worked by hand, the measured results, limits
+to state, 35 likely panel questions and a "show me where" list. Written
+from the code, with the 17 Dec money rules (migrations 045-047). It
+replaces `STUDY_GUIDE_ALGORITHMS.md` for study: that one describes the
+retired `ai_service/app.py`. Line links were checked against the files on
+17 Dec and drift as the code changes.
+
+Found while writing it, not changed: the dev database is at 044 while the
+code needs 047; CLAUDE.md and `MANUSCRIPT_CORRECTIONS.md` section 25 still
+state the full-van 15 %; `test_concurrency.py`'s "sold twice" figure reads
+`seat_inventory`, whose UNIQUE key makes it 0 always (the success count is
+the evidence); four comments promise more than their code does (reviewer,
+7.4); the app's privacy notice still shows a placeholder contact.
+
+### A2Z's interview: one price, 15 % per passenger, the missing 15 %, 2 h 30, no Dispatcher (17 Dec)
+
+The interview reversed two earlier rules and added three. The owner's
+decisions the same day: one price per route; road pickups are shown as
+missing 15 % and billed only if the Terminal Manager decides; the trip time
+is the waiting limit; with no Dispatcher, the Cashier takes the cash.
+
+- **One price per route (045).** `fare_rule` = `one_price`. The rule lives
+  in `fare_repository.py` alone. Setup → Fares has one price field a route.
+- **15 % of each passenger's fare (046).** `fee_basis` is `fares` again;
+  unpaid statements of the day on were converted, part-paid ones kept. The
+  passenger app's road map no longer shows seats left or invites people to
+  flag a van down. Fare-line disputes stay off.
+- **The missing 15 % (047).** `edge/missing_share.py`, table
+  `missing_shares`, Boarding Audit: Add to the van's fees or Clear with a
+  reason, once a trip has arrived. Cameras are named after their trip's
+  route on Phones, Overview, Boarding Audit and the camera phone.
+- **2 h 30 at most (048).** `operations/waiting.py`: Start opens early when
+  all 14 are paid; "Must leave now" once at the trip time. Trips and the
+  Dispatcher's app count the minutes left.
+- **Camera-only trips (049).** `guards.py` and `trip_lifecycle.py` hold the
+  rules; the console's `counter_panel.dart` is the Cashier's counter: Mark
+  Paid, Add walk-in, answer for an unlisted boarding. The passenger app
+  names the Cashier instead of the Dispatcher on these trips.
+
+Fixed on the way: picking a van cleared the trip's Dispatcher and the
+reverse (UX audit finding; `TripActions.assign`); any Dispatcher could list
+a walk-in on any trip, now only on their own; the journey suite and four
+scripts asked port 8000 whatever `SABAYGO_API` said.
+
+New scripts, in the suite: `test_one_price.sh`, `test_missing_share.sh`,
+`test_waiting_limit.sh`, `test_camera_only.sh`. Full suite on a scratch
+database: 1432 passed, 0 failed (`docs/test-reports/journeys_20261217_182241.txt`). Migrations
+045-049 rolled back to the live schema and reapplied, with a billed share
+and a phone out with no Dispatcher in the data. Console 4 tests, passenger
+and Dispatcher app 179, the camera app's unit tests and debug build pass.
+
+Not done: the live database is still at 044, and the new code does not work
+on it: run `./db/apply.sh` once (it keeps the data; `run.sh` does not
+migrate). The ₱650 price is typed in Setup → Fares by the owner. Nothing
+here has been tried with the Tapo and a phone in a van. Two
+questions for A2Z: numbers 16 and 17 in `QUESTIONS_FOR_COOPERATIVE.md`.

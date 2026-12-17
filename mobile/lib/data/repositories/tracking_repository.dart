@@ -107,13 +107,9 @@ class TrackPoint {
       );
 }
 
-/// A van that has left the terminal, for a passenger waiting by the road
-/// (1 Dec 2026): its 15 % was paid at the terminal for a full van, so it
-/// may stop for anyone and the fare goes to the driver.
-///
-/// [seatsLeft] comes from the van's door camera and is null when that
-/// camera is not reporting: the screen says "seats unknown", never a
-/// guessed number.
+/// A van that has left the terminal and where it is now. A position only:
+/// since 17 Dec 2026 it carries no seat count, because A2Z does not let a
+/// driver take passengers' fares on the road.
 class RoadVan {
   const RoadVan({
     required this.tripId,
@@ -122,12 +118,10 @@ class RoadVan {
     required this.longitude,
     required this.recordedAt,
     required this.isStale,
-    required this.seatCapacity,
     this.plateNumber,
     this.nearestStopName,
     this.nextStopName,
     this.nextStopMinutes,
-    this.seatsLeft,
   });
 
   final String tripId;
@@ -136,20 +130,10 @@ class RoadVan {
   final double longitude;
   final DateTime recordedAt;
   final bool isStale;
-  final int seatCapacity;
   final String? plateNumber;
   final String? nearestStopName;
   final String? nextStopName;
   final int? nextStopMinutes;
-  final int? seatsLeft;
-
-  /// "3 seats left", "1 seat left", "Full", or "Seats unknown".
-  String get seatsLabel => switch (seatsLeft) {
-        null => 'Seats unknown',
-        0 => 'Full',
-        1 => '1 seat left',
-        final n => '$n seats left',
-      };
 
   factory RoadVan.fromJson(Map<String, dynamic> j) => RoadVan(
         tripId: j['trip_id'] as String,
@@ -158,12 +142,10 @@ class RoadVan {
         longitude: (j['longitude'] as num).toDouble(),
         recordedAt: DateTime.parse(j['recorded_at'] as String),
         isStale: (j['is_stale'] as bool?) ?? false,
-        seatCapacity: (j['seat_capacity'] as int?) ?? 14,
         plateNumber: j['plate_number'] as String?,
         nearestStopName: j['nearest_stop_name'] as String?,
         nextStopName: j['next_stop_name'] as String?,
         nextStopMinutes: j['next_stop_minutes'] as int?,
-        seatsLeft: j['seats_left'] as int?,
       );
 }
 

@@ -10,7 +10,7 @@ enum NotificationType {
   sosAlert;          // sos_alert -- an emergency raised from a handset
 
   static NotificationType fromServer(String value) => switch (value) {
-        'trip_update' => NotificationType.tripUpdate,
+        'trip_update' || 'must_leave' => NotificationType.tripUpdate,
         'departure_reminder' => NotificationType.departureReminder,
         'schedule_change' => NotificationType.scheduleChange,
         'sos_alert' => NotificationType.sosAlert,

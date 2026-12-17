@@ -228,13 +228,13 @@ class _CameraCardState extends State<_CameraCard> {
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(p.model, style: text.titleSmall, overflow: TextOverflow.ellipsis),
+              Text(cameraName(p.countingFor?.routeName), style: text.titleSmall, overflow: TextOverflow.ellipsis),
               Text(
                 p.checkout == null
-                    ? 'In the office'
+                    ? '${p.model} · in the office'
                     // Not the Dispatcher who took it out (28 Nov): the trip
                     // line below says which trip it counts for.
-                    : 'Out with the van'
+                    : '${p.model} · out with the van'
                         '${last == null ? '' : ' · last heard from ${_ago(last)}'}',
                 style: text.bodySmall,
                 overflow: TextOverflow.ellipsis,

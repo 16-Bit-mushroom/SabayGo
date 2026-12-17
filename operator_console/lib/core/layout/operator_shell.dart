@@ -185,7 +185,7 @@ class _OperatorShellState extends State<OperatorShell> {
     final _ = switch (n.type) {
       'sos_alert' => _show((w) => w is SosConsoleScreen),
       'capacity_alert' => _show((w) => w is BoardingAuditScreen) || _show((w) => w is VanBoardScreen),
-      'departed_more_than_listed' => _show((w) => w is BoardingAuditScreen),
+      'departed_more_than_listed' || 'road_pickup' => _show((w) => w is BoardingAuditScreen),
       'driving_flag' => _show((w) => w is DrivingFlagsScreen),
       'dispute_raised' => _show((w) => w is DisputesScreen),
       'left_unpaid' => _show((w) => w is RemittanceScreen),

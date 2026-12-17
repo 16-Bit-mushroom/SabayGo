@@ -41,6 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.booking.cash import STANDING, cancel_seat
 from app.application.notifications.service import NotificationService, trip_label
+from app.application.operations.guards import takes_the_cash
 from app.core import timezone as app_tz
 from app.domain.enums import BookingStatus, CancelReason, PaymentStatus, TripStatus
 from app.infrastructure.models import Booking as BookingRow
@@ -148,8 +149,8 @@ class UnpaidRelease:
                 user_id=booking.passenger_user_id,
                 title="Pay at the terminal",
                 message=(
-                    f"Pay P{booking.fare_amount:,.2f} in cash to the "
-                    f"Dispatcher at the terminal for seat "
+                    f"Pay P{booking.fare_amount:,.2f} in cash to "
+                    f"{takes_the_cash(trip)} at the terminal for seat "
                     f"{booking.booking_code} on {trip_label(trip)}. An "
                     "unpaid reservation is released before departure."
                 ),

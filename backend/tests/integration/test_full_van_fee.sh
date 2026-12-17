@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # The 15 % on a full van (the owner's decision of 1 Dec 2026; migration 042).
+# Since 17 Dec the rule in force is 'fares' again (046, test_one_price.sh);
+# this one stays a setting the office may choose, so it stays tested.
 #
 #   ./tests/integration/test_full_van_fee.sh
 #
@@ -129,7 +131,7 @@ LINE=$(lines "$TRIP" "L[0]['line_id']")
 is "$(code POST /disputes "{\"subject\":\"fare_line\",\"line_id\":\"$LINE\",
       \"operator_statement\":\"That passenger never rode.\"}" "$DT")" 409 \
    "a fare line of a route trip cannot be disputed"
-field detail | grep -q "fixed on a full van" && ok "and the reason says the 15 % is fixed on a full van" \
+field detail | grep -q "Only a driving flag can be disputed" && ok "told why: only a driving flag can be" \
   || bad "dispute wording: $(field detail)"
 
 # ═══════════════════════════════════════════════ 3. paid, started; a later seat is no top-up
@@ -166,7 +168,6 @@ is "$(code PUT /config/policies/fee_basis '{"policy_value":"per_seat"}' "$OT")" 
 field detail | grep -q "must be one of" && ok "and says which values it takes" || bad "wording: $(field detail)"
 is "$(code PUT /config/policies/fee_basis '{"policy_value":"fares"}' "$OT")" 200 "the office switches to 'fares'"
 is "$(stmt fee_basis)" full_van "today's statement keeps the rule it opened under"
-code PUT /config/policies/fee_basis '{"policy_value":"full_van"}' "$OT" >/dev/null
 
 printf '\n%s passed, %s failed\n' "$PASS_N" "$FAIL_N"
 [ "$FAIL_N" -eq 0 ]

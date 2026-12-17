@@ -1,23 +1,26 @@
 """The terminal fees: fare lines, the van's daily statement, the payment
 before Start, and the operator's share.
 
-Rev 721, change brief 2.1-2.2 and item 13, and the owner's decision of
-1 Dec 2026: A2Z's 15 % is the dispatching fee of a FULL van, paid at the
-terminal before Start whether or not the van is full:
+Rev 721, change brief 2.1-2.2 and item 13, and A2Z's interview of 17 Dec
+2026: A2Z's 15 % is counted on the passengers, 15 % of each paid seat's
+fare, handed over at the terminal before Start:
 
-    15 % of a route trip = rate x seat capacity x full-route fare
+    15 % of a trip = rate x (the fares of its paid seats)
 
-the full-route fare being the fare from the route's first stop to its
-last on the trip's day (`FareRepository`). Ecoland-Cotabato at P363:
-15 % x 14 x 363 = P762.30, whoever boards and wherever they get off. It is
-also the most the operator pays for the trip: a passenger the van picks
-up on the road pays the driver and adds nothing (the camera only alerts,
-`edge/capacity.py`). A rental has no route and keeps 15 % of its agreed
-fee. A statement opened before 1 Dec, or already paid into, keeps the
-earlier rule, 15 % of each paid fare: `fee_basis` 'fares' against
-'full_van' (migration 042), so nothing settled is recomputed.
+With one price per route (`FareRepository`, `fare_rule`) that is rate x
+passengers x the route's price: 5 aboard at P650 owe 0.15 x 5 x 650 =
+P487.50. A passenger the van picks up on the road is not on the list, so
+their 15 % is missing: the camera shows how much, and the Terminal
+Manager decides whether the van is billed for it (`edge/missing_share.py`).
+A rental has no route and owes 15 % of its agreed fee.
 
-The passenger list is still the income (B, W). B (booked) is the seats
+From 1 to 17 Dec the rule was the dispatching fee of a FULL van, rate x
+seat capacity x full-route fare, whoever boarded. A statement keeps the
+rule it opened under -- `fee_basis` 'fares' or 'full_van' (migrations 042
+and 046) -- so nothing settled is recomputed, and the setting can bring
+the full van back.
+
+The passenger list is the income (B, W). B (booked) is the seats
 reserved in the app that the Dispatcher marked as paid, a home-pickup
 seat among them; W (walk-in) the cash walk-ins the Dispatcher listed
 (rev 721 item 3). Every fare is cash, handed to the Dispatcher at the
@@ -33,7 +36,13 @@ even with no trip. The three are the terminal fees; the rest of the cash
 on the list is the operator's share:
 
     terminal fees owed    = the trips' 15 % + dcott x trips + parking
-    operator's share owed = (B + W) - terminal fees owed, never below 0
+                            + the missing 15 % billed
+    operator's share owed = (B + W) - the first three, never below 0
+
+The missing 15 % is what the Terminal Manager billed for passengers the
+camera saw and the list does not have (`missing_share`, migration 047). It
+is owed on top: their cash never reached the list, so it is not taken out
+of the operator's share.
 
 The Dispatcher hands the terminal fees to the Cashier before Start and
 the operator's share to the operator, at the counter in the same step,
@@ -130,6 +139,7 @@ from app.domain.enums import (
 from app.infrastructure.models import (
     Booking,
     Dispute,
+    MissingShare,
     Remittance,
     RemittanceLine,
     RouteStop,
@@ -161,7 +171,7 @@ PAID_SEAT = (
 WALK_IN_TYPES = (BookingType.WALK_IN.value,)
 BOOKED, WALK_IN = "booked", "walk_in"
 BEFORE_DEPARTURE = (TripStatus.SCHEDULED.value, TripStatus.BOARDING.value)
-# The rule a statement opened under (migration 042).
+# The rule a statement opened under (migrations 042 and 046).
 FARES, FULL_VAN = "fares", "full_van"
 
 
@@ -387,10 +397,7 @@ class Statements:
         """The fare from the route's first stop to its last on `on`."""
         key = (route_id, on)
         if key not in self._full_fares:
-            last = await self.session.scalar(
-                select(func.max(RouteStop.stop_sequence)).where(RouteStop.route_id == route_id))
-            self._full_fares[key] = (
-                await FareRepository(self.session).fare(route_id, 1, last, on) if last else None)
+            self._full_fares[key] = await FareRepository(self.session).full_route(route_id, on)
         return self._full_fares[key]
 
     async def trip_share(self, trip: Trip, statement: Remittance) -> Decimal | None:
@@ -448,7 +455,7 @@ class Statements:
                 self.session.add(Remittance(
                     remittance_id=str(uuid.uuid4()), operator_id=van.operator_id,
                     van_id=van_id, service_date=service_date, rate_pct=rate,
-                    fee_basis=basis if basis in (FARES, FULL_VAN) else FULL_VAN,
+                    fee_basis=basis if basis in (FARES, FULL_VAN) else FARES,
                     dcott_ticket_fee=dcott, parking_fee=parking,
                     terminal_fees_owed=parking, created_at=now, updated_at=now,
                 ))
@@ -503,8 +510,16 @@ class Statements:
         statement.walk_in_income = walk_in
         statement.remittance_owed = owed
         statement.dcott_fees = statement.dcott_ticket_fee * counted
-        statement.terminal_fees_owed = owed + statement.dcott_fees + statement.parking_fee
-        statement.operator_share_owed = max(booked + walk_in - statement.terminal_fees_owed, ZERO)
+        statement.missing_share = Decimal(await self.session.scalar(
+            select(func.coalesce(func.sum(MissingShare.amount), 0))
+            .join(Trip, Trip.trip_id == MissingShare.trip_id)
+            .where(MissingShare.remittance_id == statement.remittance_id,
+                   MissingShare.decision == "billed",
+                   Trip.status != TripStatus.CANCELLED.value)))
+        fees = owed + statement.dcott_fees + statement.parking_fee
+        statement.terminal_fees_owed = fees + statement.missing_share
+        # The billed cash was never on the list, so the share is not cut.
+        statement.operator_share_owed = max(booked + walk_in - fees, ZERO)
         statement.held_share = held
         settled = statement.terminal_fees_owed + held - statement.settled_amount <= 0
         statement.status = "settled" if settled and statement.recorded_by else "open"

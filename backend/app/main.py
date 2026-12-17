@@ -37,6 +37,7 @@ from app.config import settings
 from app.application.booking.unpaid_release import release_unpaid_reservations
 from app.application.edge.evidence import alert_silent_phones
 from app.application.edge.retention import purge_expired_evidence
+from app.application.operations.waiting import alert_vans_past_their_time
 from app.core.db import SessionFactory, engine
 from app.core.exceptions import DomainError
 from app.core.periodic import PeriodicJob
@@ -63,6 +64,9 @@ async def lifespan(app: FastAPI):
             "Unpaid release", 60,
             lambda: release_unpaid_reservations(SessionFactory),
         ),
+        # A van still at the terminal at its trip time has used up its 2 h 30
+        # of waiting: its Dispatcher and the office are told to send it off.
+        PeriodicJob("Waiting limit", 60, lambda: alert_vans_past_their_time(SessionFactory)),
         # The phone of a trip under way went silent: alert at once; the
         # Unaudited mark waits for its stored reports (brief 4.4).
         PeriodicJob("Phone silence", 60, lambda: alert_silent_phones(SessionFactory)),

@@ -305,8 +305,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
         tone: StatusTone.success,
         icon: Icons.verified_outlined,
         title: 'Paid. Your seat is yours.',
-        body: 'Show this code to the Dispatcher at the van door at ${b.boardingTerminal}, '
-            'before ${clockTime(b.departure)}.',
+        // Nobody is at the door of a van with no Dispatcher.
+        body: b.cameraOnly
+            ? 'Board the van at ${b.boardingTerminal}, before ${clockTime(b.departure)}.'
+            : 'Show this code to the Dispatcher at the van door at ${b.boardingTerminal}, '
+                'before ${clockTime(b.departure)}.',
       );
     }
     final due = b.payBy;
@@ -324,7 +327,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       title: due == null
           ? 'Pay ${Money.format(b.fare)} in cash at the terminal'
           : 'Pay ${Money.format(b.fare)} in cash by ${clockTime(due)}$soon',
-      body: 'Hand it to the Dispatcher at ${b.boardingTerminal} and show this code. '
+      body: 'Hand it to ${b.collector} at ${b.boardingTerminal} and show this code. '
           '${due == null ? '' : 'A seat still unpaid at ${clockTime(due)} is released for someone else.'}',
     );
   }

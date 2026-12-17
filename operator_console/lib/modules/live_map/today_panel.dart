@@ -381,6 +381,7 @@ class _FeesToday extends StatelessWidget {
     final share = sum((x) => x.remittanceOwed + x.heldShare);
     final dcott = sum((x) => x.dcottFees);
     final parking = sum((x) => x.parkingFee);
+    final missing = sum((x) => x.missingShare);
     final pct = owed > 0 ? (paid / owed).clamp(0.0, 1.0) : 0.0;
     final fig = const [FontFeature.tabularFigures()];
     return Container(
@@ -403,7 +404,8 @@ class _FeesToday extends StatelessWidget {
           if (s != null)
             InfoTip(
                 'Made of: A2Z\'s 15 % ${peso.format(share)}, DCOTT tickets (₱75 a trip) '
-                '${peso.format(dcott)}, parking (₱50 a van a day) ${peso.format(parking)}.',
+                '${peso.format(dcott)}, parking (₱50 a van a day) ${peso.format(parking)}'
+                '${missing > 0 ? ', missing 15 % from the camera ${peso.format(missing)}' : ''}.',
                 size: 16),
           const Spacer(),
           const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),

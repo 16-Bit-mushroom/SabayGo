@@ -29,6 +29,7 @@ _BOUNDS: dict[str, tuple[Decimal, Decimal | None]] = {
     "home_pickup_max_route_m": (Decimal(1), None),
     "chat_image_max_kb": (Decimal(1), None),
     "chat_image_retention_days": (Decimal(1), None),
+    "max_wait_minutes": (Decimal(1), None),
     "overspeed_seconds": (Decimal(1), None),
     "stop_seconds": (Decimal(1), None),
     "expected_speed_kmh": (Decimal(1), None),
@@ -37,10 +38,14 @@ _BOUNDS: dict[str, tuple[Decimal, Decimal | None]] = {
 
 # A string policy that names one of a few rules.
 CHOICES: dict[str, tuple[str, ...]] = {
-    # How a route trip's 15 % is counted (042): 'full_van' -- the seat
-    # capacity at the full-route fare, the owner's decision of 1 Dec 2026 --
-    # or 'fares', 15 % of each paid fare, the rule until then.
-    "fee_basis": ("full_van", "fares"),
+    # What a passenger pays (045): 'one_price' -- the route's full price,
+    # wherever they get off (A2Z's interview, 17 Dec 2026) -- or
+    # 'by_drop_off', the fare to their own stop, the rule until then.
+    "fare_rule": ("one_price", "by_drop_off"),
+    # How a route trip's 15 % is counted (042, 046): 'fares' -- 15 % of each
+    # paid fare, A2Z's interview of 17 Dec 2026 -- or 'full_van', the seat
+    # capacity at the full-route fare, the rule of 1-17 Dec.
+    "fee_basis": ("fares", "full_van"),
 }
 
 

@@ -154,15 +154,12 @@ class RoadVanOut(BaseModel):
     nearest_stop_name: str | None
     next_stop_name: str | None
     next_stop_minutes: int | None
-    seat_capacity: int
-    seats_left: int | None
 
 
 @router.get("/road", response_model=list[RoadVanOut])
 async def road(session: SessionDep, user: CurrentUser, route_id: str | None = None) -> list[RoadVanOut]:
-    """Every van that has left the terminal, with its seats left: for a
-    passenger waiting by the road, and the Terminal Manager (1 Dec 2026,
-    `application/tracking/road.py`)."""
+    """Where every van that has left the terminal is now, for a signed-in
+    passenger and the Terminal Manager (`application/tracking/road.py`)."""
     if user.role not in (Role.PASSENGER.value, Role.TERMINAL_MANAGER.value, Role.ADMIN.value):
         raise PermissionDeniedError("The vans on the road are shown to passengers and the Terminal Manager.")
     return [RoadVanOut(**v.__dict__) for v in await vans_on_the_road(session, route_id)]

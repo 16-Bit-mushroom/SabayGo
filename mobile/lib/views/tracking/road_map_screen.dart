@@ -7,20 +7,17 @@ import 'package:provider/provider.dart';
 
 import '../../core/design/components/app_card.dart';
 import '../../core/design/components/empty_state.dart';
-import '../../core/design/components/status_chip.dart';
 import '../../core/design/tokens.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../data/repositories/tracking_repository.dart';
 
-/// The vans on the road, for a passenger waiting by it (the owner's
-/// decision of 1 Dec 2026).
+/// The vans on the road: where each van that has left is now (the owner's
+/// decision of 1 Dec 2026). Refreshed every 15 s.
 ///
-/// A van's 15 % is paid at the terminal for a full van, so once it has left
-/// the driver may stop for anyone; the passenger waves it down and pays
-/// the driver in cash. The map shows every van that has left, each with
-/// the seats it has left from its door camera -- or "?" when that camera is
-/// not reporting, never a guess. Refreshed every 15 s.
+/// It invites nobody to wave a van down: A2Z does not let drivers collect
+/// fares (its interview, 17 Dec 2026), so the screen says where a seat is
+/// paid for, and no longer shows the seats a van has left.
 class RoadMapScreen extends StatefulWidget {
   const RoadMapScreen({super.key, this.tiles = true});
 
@@ -86,8 +83,8 @@ class _RoadMapScreenState extends State<RoadMapScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, AppSpacing.lg, AppSpacing.gutter, AppSpacing.md),
                     child: Text(
-                      'Wave a van down and pay the driver in cash. The seats left come from '
-                      'the van\'s door camera.',
+                      'Where the vans that have left are now. To ride, reserve a seat and pay the '
+                      'Dispatcher at the terminal.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
@@ -139,9 +136,9 @@ class _RoadMapScreenState extends State<RoadMapScreen> {
           for (final v in vans)
             Marker(
               point: LatLng(v.latitude, v.longitude),
-              width: 84,
+              width: 104,
               height: 34,
-              child: _SeatPill(van: v),
+              child: _VanPill(van: v),
             ),
         ]),
         // Attribution is a licence condition of the tiles (ODbL).
@@ -151,22 +148,19 @@ class _RoadMapScreenState extends State<RoadMapScreen> {
   }
 }
 
-/// The van on the map: its seats left, in a pill.
-class _SeatPill extends StatelessWidget {
-  const _SeatPill({required this.van});
+/// The van on the map: its plate, in a pill.
+class _VanPill extends StatelessWidget {
+  const _VanPill({required this.van});
   final RoadVan van;
 
   @override
   Widget build(BuildContext context) {
-    final left = van.seatsLeft;
-    final open = left != null && left > 0;
-    final label = switch (left) { null => '?', 0 => 'Full', 1 => '1 seat', final n => '$n seats' };
     return Semantics(
-      label: '${van.plateNumber ?? 'Van'}, ${van.seatsLabel}',
+      label: '${van.plateNumber ?? 'Van'}, ${van.routeName}',
       child: Container(
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: open ? AppColors.primary : AppColors.surface,
+          color: AppColors.primary,
           borderRadius: BorderRadius.circular(AppRadius.full),
           border: Border.all(color: AppColors.primary, width: 1.5),
         ),
@@ -177,10 +171,10 @@ class _SeatPill extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.airport_shuttle, size: 16, color: open ? Colors.white : AppColors.primary),
+            const Icon(Icons.airport_shuttle, size: 16, color: Colors.white),
             const SizedBox(width: 4),
-            Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13,
-                color: open ? Colors.white : AppColors.primary)),
+            Text(van.plateNumber ?? 'Van',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Colors.white)),
           ]),
         ),
       ),
@@ -188,7 +182,7 @@ class _SeatPill extends StatelessWidget {
   }
 }
 
-/// One van in the list: plate and route, where it is, and its seats.
+/// One van in the list: plate and route, and where it is.
 class _VanCard extends StatelessWidget {
   const _VanCard({required this.van});
   final RoadVan van;
@@ -196,8 +190,6 @@ class _VanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final left = van.seatsLeft;
-    final tone = left == null ? StatusTone.muted : left == 0 ? StatusTone.warning : StatusTone.success;
     final ago = DateTime.now().difference(van.recordedAt).inMinutes;
     final where = [
       if (van.nearestStopName != null) 'Near ${van.nearestStopName}',
@@ -208,14 +200,8 @@ class _VanCard extends StatelessWidget {
     ].join(' · ');
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: Text('${van.plateNumber ?? 'Van'} · ${van.routeName}',
-                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(child: StatusChip(van.seatsLabel, tone: tone)),
-        ]),
+        Text('${van.plateNumber ?? 'Van'} · ${van.routeName}',
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
         if (where.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(where, style: text.bodyMedium),

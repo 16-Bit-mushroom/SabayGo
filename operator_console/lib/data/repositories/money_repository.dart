@@ -38,6 +38,7 @@ class Statement {
     required this.status,
     required this.settledAt,
     this.feeBasis = 'fares',
+    this.missingShare = 0,
     required this.settlementRef,
     required this.recordedByName,
     required this.handedOverByName,
@@ -58,7 +59,11 @@ class Statement {
   final double dcottTicketFee;
   final double dcottFees;
   final double parkingFee;
-  /// The 15 %, the tickets and the parking together.
+
+  /// The 15 % of unlisted passengers the Terminal Manager billed (17 Dec).
+  final double missingShare;
+
+  /// The 15 %, the tickets, the parking and what was billed together.
   final double terminalFeesOwed;
   /// A2Z's share of a trip that left before it was paid.
   final double heldShare;
@@ -116,6 +121,7 @@ class Statement {
         dcottTicketFee: _money(j['dcott_ticket_fee']),
         dcottFees: _money(j['dcott_fees']),
         parkingFee: _money(j['parking_fee']),
+        missingShare: _money(j['missing_share']),
         terminalFeesOwed: _money(j['terminal_fees_owed']),
         heldShare: _money(j['held_share']),
         settledAmount: _money(j['settled_amount']),

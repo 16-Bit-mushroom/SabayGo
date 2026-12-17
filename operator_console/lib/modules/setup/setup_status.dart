@@ -73,16 +73,23 @@ class SetupFacts {
       policies?.any((p) => p.policyKey == 'sos_contact_numbers' && p.policyValue.trim().isNotEmpty) ??
       true;
 
+  /// One price per route (`fare_rule`, 17 Dec 2026): a route needs only the
+  /// fare to its last stop. Read unless the office chose fares by drop-off.
+  bool get onePrice =>
+      !(policies?.any((p) => p.policyKey == 'fare_rule' && p.policyValue == 'by_drop_off') ?? false);
+
   int get openTerminals => terminals?.where((t) => t.isActive).length ?? 0;
   List<RouteSummary> get liveRoutes => [for (final r in routes ?? const <RouteSummary>[]) if (r.isActive) r];
 
-  /// Drop-offs on [route] with no fare in force from stop 1.
+  /// Drop-offs on [route] with no fare in force from stop 1; with one price
+  /// per route, only the last stop's fare is needed.
   List<String> missingFares(RouteSummary route) {
     final inForce = {
       for (final f in fares[route.routeId] ?? const <Fare>[])
         if (f.fromStop == 1 && f.status == 'in_force') f.toStop
     };
-    return [for (final s in route.stops.skip(1)) if (!inForce.contains(s.sequence)) s.name];
+    final needed = onePrice ? route.stops.skip(1).toList().reversed.take(1) : route.stops.skip(1);
+    return [for (final s in needed) if (!inForce.contains(s.sequence)) s.name];
   }
 
   StepStatus of(SetupStep step) {
@@ -106,6 +113,11 @@ class SetupFacts {
         final live = liveRoutes;
         if (live.isEmpty) return const StepStatus(SetupState.blocked, 'Waits for a route');
         final missing = live.fold<int>(0, (n, r) => n + missingFares(r).length);
+        if (onePrice) {
+          return missing == 0
+              ? const StepStatus(SetupState.done, 'Every route has its price')
+              : StepStatus(SetupState.todo, '$missing route${missing == 1 ? '' : 's'} without a price');
+        }
         return missing == 0
             ? const StepStatus(SetupState.done, 'Every drop-off has a fare')
             : StepStatus(SetupState.todo, '$missing drop-off${missing == 1 ? '' : 's'} without a fare');

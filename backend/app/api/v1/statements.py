@@ -62,7 +62,7 @@ class ShareOut(BaseModel):
     overridden: bool
     remittance_id: str | None
     # The rule its statement opened under (042), and on 'full_van' this
-    # trip's fixed 15 %: rate x seat capacity x full-route fare (1 Dec).
+    # trip's fixed 15 %: rate x seat capacity x full-route fare (1-17 Dec).
     fee_basis: str | None
     full_van_share: Decimal | None
     full_route_fare: Decimal | None
@@ -97,6 +97,8 @@ class StatementOut(BaseModel):
     dcott_ticket_fee: Decimal
     dcott_fees: Decimal
     parking_fee: Decimal
+    # The 15 % of unlisted passengers the Terminal Manager billed (047).
+    missing_share: Decimal
     terminal_fees_owed: Decimal
     held_share: Decimal
     settled_amount: Decimal
@@ -200,7 +202,8 @@ async def _statement(session, statement: Remittance) -> StatementOut:
         booked_income=statement.booked_income, walk_in_income=statement.walk_in_income,
         remittance_owed=statement.remittance_owed,
         dcott_ticket_fee=statement.dcott_ticket_fee, dcott_fees=statement.dcott_fees,
-        parking_fee=statement.parking_fee, terminal_fees_owed=statement.terminal_fees_owed,
+        parking_fee=statement.parking_fee, missing_share=statement.missing_share,
+        terminal_fees_owed=statement.terminal_fees_owed,
         held_share=statement.held_share,
         settled_amount=statement.settled_amount, amount_due=await money.due(statement),
         disputed=await money.disputed(statement),
