@@ -1,8 +1,9 @@
 # Handoff: the rules that changed on 17 December 2026
 
-*For Liam, who updates our documents next. It says what changed in the
-system, before and after, what is planned but not built, and which document
-needs which edit. The starter prompts are at the end (section 8).*
+*For Liam, who updates our documents next, and Carl, who does the UX tasks
+audit. It says what changed in the system, before and after, what is planned
+but not built, and which document needs which edit. The starter prompts are
+at the end (section 8).*
 
 ## 1. The short version
 
@@ -177,9 +178,28 @@ Line numbers are from 17 Dec and will move as you edit.
 | 6 | `ALPHA_TEST_GUIDE.md`, `ALPHA_TEST_SCRIPT.md` | Guide line 218: Start can open earlier when full, and a Dispatcher or the camera only is needed. Add test steps for the missing 15 %, "Must leave now" and a camera-only trip. Script line 178: one price per route, not per pair |
 | 7 | `DAY1_TEST_GUIDE.md` | Step 3 (line 117): one price per route. The figures in 1.5 are the real 3 Nov run: keep them, and add a note that they used fares by drop-off |
 | 8 | `MANUAL_INPUT_SHEET.md` | Section 3: one price per route. Section on settings: add the longest wait, 150 minutes |
-| 9 | `UX_TASKS.md` | Line 34 (P8): the passenger map no longer shows free seats |
+| 9 | `UX_TASKS.md` and `UX_AUDIT.md` (**Carl**, not Liam) | See "For Carl" below |
 | 10 | `ALPHA_TEST_CASE_TRIP_TICKET.md` | Add a note at the top: it uses fares by drop-off, so set `fare_rule` to `by_drop_off` before running it by hand |
 | 11 | `DEMO_SCRIPT.md` | Needs a full pass. It still says "Conductor" and "paid through the app", which are older than cash only |
+
+### For Carl: the UX tasks and audit
+The audit in `UX_AUDIT.md` measured the apps on 12 December, before these
+rules. Since then:
+
+- **Finding U-02 is fixed:** picking a van no longer clears the Dispatcher.
+  Every other finding is as it was.
+- **Task P8 changed** (`UX_TASKS.md` line 34): the passenger map shows where
+  the vans are, no longer their free seats.
+- **Setting fares changed:** one price field per route, not one per pair.
+- **New tasks to add:** the Cashier takes the cash on a camera-only trip
+  (mark Paid, add a walk-in, answer for an unlisted boarding, mark arrived);
+  the Terminal Manager bills or clears the missing 15 %; the office picks
+  "Camera only".
+
+The measuring tool, `ux_eval/`, is not in the repository yet, so the links
+to it in both files do not open. Ask the owner for it before re-measuring.
+`docs/USABILITY_TEST_PROTOCOL.md`, which `UX_TASKS.md` points to for testing
+with people, has not been written.
 
 ### Leave as they are
 The other `HANDOFF_*` files, `GAP_REPORT.md`, `UPDATE_2026-11-25.md`, the
