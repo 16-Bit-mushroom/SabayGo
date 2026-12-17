@@ -25,6 +25,10 @@ override and on a voided trip, and a camera phone checked out for a trip.
 Section 25 added 1 December 2026: the 15 % on a full van, the camera as
 the check on road pickups, and who sees the vans. Section 26 the same day:
 what the schema no longer has (migration 044).
+Section 27 added 17 December 2026, after A2Z's interview: one price per
+route, the 15 % on the passengers aboard, the missing 15 %, the 2 h 30
+waiting limit and trips with the camera and no Dispatcher. **It replaces
+section 25's items 1 and 2, and the seats-left wording of its item 3.**
 
 ---
 
@@ -768,6 +772,10 @@ a Dispatcher and van, and receive it back" with:
 
 ## 25. The 15 % on a full van; road pickups alerted; who sees the vans  (brief rev 721 item 13 and Equation (2); §2.3.2.1; Scope and Limitation; Data Privacy; the role table)
 
+> **Items 1 and 2 are superseded by section 27 (17 Dec 2026): do not paste
+> their wording.** Item 3 stands, except that passengers no longer see a
+> van's seats left; section 27 has its wording too.
+
 The owner's decisions of 1 Dec 2026, built the same day (migrations 042
 and 043). They change three things the paper states.
 
@@ -873,3 +881,106 @@ Section 9's discussion of `yolov8_audit_logs.variance` describes the
 retired rev 468 audit. Where the paper still needs a signed difference,
 the rule since rev 603 is the door count against the passenger list
 before departure (§17, §25), not a stored variance.
+
+---
+
+## 27. A2Z's interview: one price, the 15 % by passenger, the missing 15 %, the waiting limit, no Dispatcher  (brief rev 721 item 13 and Equation (2); the fare matrix; §2.3.2.1; Scope and Limitation; the role table; the data dictionary)
+
+What A2Z said in the interview, with the group's decisions of 17 December
+2026, built the same day (migrations 045 to 049).
+
+**1. One price per route.** The paper says the fare depends on the pair of
+terminals. A2Z charges one price per route wherever the passenger gets
+off. Replace the fare-matrix sentence with:
+
+> A2Z charges one fixed price per route. A passenger who gets off before
+> the last terminal pays the same as one who rides to the end: a passenger
+> who leaves the Cotabato van at Kidapawan pays the Cotabato price. The
+> price is set by the Terminal Manager with the date it takes effect. The
+> system can also hold a fare for each pair of terminals, which A2Z's
+> earlier paper trip ticket used.
+
+*Before pasting, ask A2Z whether the one price is LTFRB-approved (question
+16 in `QUESTIONS_FOR_COOPERATIVE.md`). Do not write "LTFRB-approved fare"
+beside it until they say so.*
+
+**2. The 15 % is of each passenger's fare.** The paper's Equation (2),
+`ρ × (B + W)`, is right again. Use it as printed, with:
+
+> A2Z's 15 % is computed from the fares of the passengers on the list,
+> booked and walk-in. A van that leaves with five passengers at ₱650 owes
+> 15 % of ₱3,250, or ₱487.50. The ₱75 DCOTT ticket and the ₱50 daily
+> parking are charged beside it, and all three are recorded before the
+> trip starts. The operator's share is the cash collected less these
+> terminal fees.
+
+The operator disputes driving flags only: section 25's dispute wording
+stands, but leave out its last sentence, "The terminal fees themselves are
+fixed on a full van and are not disputed."
+
+**3. The missing 15 %: what the camera is for.** A2Z's stated problem is
+revenue leakage: a driver, or a dispatcher the driver hired, takes a fare
+A2Z never hears of. Replace the roadside-pickup limitation with:
+
+> Only A2Z's own Dispatchers may collect fares; drivers may not. The door
+> camera checks this. It counts the passengers who are not on the list:
+> those aboard beyond the list when the van leaves, and those who board on
+> the road. A person who steps out and returns at the same place within 30
+> minutes is not counted again. The system multiplies the count by the
+> route's price and A2Z's rate and shows the result as missing. It bills
+> nothing by itself: after the trip arrives, the Terminal Manager either
+> adds the amount to the van's terminal fees or clears it with a written
+> reason. When the camera was not working, the amount is shown as not
+> known, never as zero.
+
+State the limit plainly: the count is the camera's, so its accuracy is the
+door-counting accuracy reported in the evaluation chapter, and no van trial
+has measured the missing amount against a hand count yet.
+
+**4. The waiting limit.** New; the paper does not mention it. Add to the
+trip lifecycle:
+
+> A van waits for passengers for at most two hours and thirty minutes,
+> because other vans are in line behind it. Loading opens that long before
+> the trip's departure time, and the departure time is the latest the van
+> may leave. It may leave earlier once all its seats are paid. If it is
+> still at the terminal at its departure time, the system tells the
+> Dispatcher, the Cashier and the Terminal Manager that it must leave.
+
+**5. A trip with the camera and no Dispatcher.** New. Add to the role table
+and the lifecycle:
+
+> When no A2Z Dispatcher is available, the office may send a van with its
+> door camera only. Passengers then pay the Cashier at the terminal, who
+> marks their seats as paid, lists walk-in passengers and answers for any
+> boarding the camera saw that is not on the list. The Cashier can do this
+> on such trips only. The trip cannot start unless its camera is reporting.
+
+Role table: the Cashier's row gains "Collects fares, on trips with no
+Dispatcher". Do not write that the camera collects or replaces the
+Dispatcher: it counts; a person takes the money.
+
+**6. Who sees the vans.** In section 25's item 3 wording, replace the third
+sentence, from "A signed-in passenger sees the vans on the road", with:
+
+> A signed-in passenger sees where the vans on the road are. The app does
+> not show their free seats or invite the passenger to flag one down, since
+> a fare paid on the road is not collected by A2Z.
+
+**7. The data dictionary.** The schema now has **40 tables**, counting
+`schema_migrations`.
+
+- New table `Missing_Shares`, one row per decided trip: `MissingShareID`,
+  `TripID`, `RemittanceID`, `Decision` ('Billed', 'Cleared'),
+  `PassengerCount`, `FarePerPassenger`, `RatePct`, `Amount`, `Reason`,
+  `DecidedBy`, `DecidedAt`.
+- `Remittances` gains `MissingShare`, and its terminal fees are now the
+  15 %, the DCOTT tickets, the parking and any billed missing share. Its
+  `FeeBasis` (section 25) stays: statements of 1 to 16 December 2026 may
+  read 'Full_Van'; new ones read 'Fares'.
+- `Trips` gains `CameraOnly`. It is true only where `DispatcherID` is null.
+- `Device_Checkouts.DispatcherID` may be null: the phone went out with a
+  van that had no Dispatcher.
+- `Notifications.Type` gains 'Must_Leave'.
+- `Cooperative_Policies` gains `FareRule` ('One_Price' or 'By_Drop_Off') and
+  `MaxWaitMinutes` (150).

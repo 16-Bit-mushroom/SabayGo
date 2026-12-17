@@ -14,10 +14,12 @@ gets a **booking code**, and the **Dispatcher marks the seat Paid** when
 the cash is handed over at the terminal. Income groups are **Booked (B)**
 and **Walk-in (W)** (the owner's decision of 12 Nov over the brief's
 "Walk-up": migration 039, every screen; the paper's wording is in
-`docs/MANUSCRIPT_CORRECTIONS.md`), and beside the 15 % A2Z charges a **₱75 DCOTT
-ticket for each trip** and a **₱50 parking fee for each van each service
-day** — the three are the **terminal fees**, and what is left of the cash
-is the **operator's share**. Its delta, decisions and roadmap S1–S11 are
+`docs/MANUSCRIPT_CORRECTIONS.md`), and beside A2Z's **15 % of each
+passenger's fare** (A2Z's interview, 17 Dec; it replaced the full-van 15 %
+of 1 Dec, the rule is below) a **₱75 DCOTT ticket for each trip** and a
+**₱50 parking fee for each van each service day** — the three are the
+**terminal fees**, and what is left of the cash is the **operator's
+share**. Its delta, decisions and roadmap S1–S11 are
 `docs/GAP_REPORT.md` §10. **Where anything conflicts with it, rev 721
 wins.**
 
@@ -98,9 +100,9 @@ lock"); the model draws bounding boxes (never "hitbox").
 
 **Capacity is 14 per trip.** Bookings board **only at the starting
 terminal**, so every booking on a trip consumes leg 1 and the per-leg
-rows in `seat_inventory` already count per trip. Since 1 Dec a van that
-has left may also stop on the road for people waving it down: they pay
-the driver, are never booked, and the camera alerts each one (below). Do not read the old
+rows in `seat_inventory` already count per trip. Someone picked up on the
+road is never booked: the camera alerts each one, and their 15 % counts as
+missing (below). Do not read the old
 claim that one space carries two paying passengers on one trip: it was
 true only while boarding at a middle stop was allowed, and it has not
 been since rev 603.
@@ -112,9 +114,9 @@ been since rev 603.
 | Role | Who |
 |---|---|
 | `passenger` | The commuting public. Self-registers |
-| `dispatcher` | A2Z staff who rides the van. Scans, logs cash passengers. Mobile app |
+| `dispatcher` | A2Z staff who rides the van and collects its fares. Mobile app |
 | `terminal_manager` | Decides what is owed, sets rules, validates records. Web console |
-| `cashier` | Records payments, starts trips. Web console; Terminal-Manager-only pages hidden |
+| `cashier` | Records payments, starts trips; takes the cash on a trip with no Dispatcher. Web console; Terminal-Manager-only pages hidden |
 | `admin` | System administrator — the development team |
 
 The **operator** is the van owner, who always drives: a row in
@@ -203,25 +205,55 @@ blocked until the 15 %, the ticket and the parking are recorded; the
 operator's share is recorded beside them and blocks nothing
 (`application/finance/statement.py`).
 
-**The 15 % is on a full van (the owner, 1 Dec).** A route trip's 15 % is
-rate × seat capacity (14) × the **full-route fare** (first stop to last,
-through `FareRepository`), owed once the trip has a van, whoever boards:
-Ecoland–Cotabato at its ₱363 fare is ₱762.30. It is also the most the operator
-pays. Passengers are income only (their fare lines carry no share), so a
-seat added after the payment reopens nothing. **Disputes are for driving
-flags only** (the owner, 1 Dec): no fare line can be disputed, a rental's
-included, since its fee is agreed up front; fare-line disputes recorded
-before then keep their records and decisions. A rental keeps 15 %
-of its fee. The rule is the `fee_basis` setting (`full_van` or `fares`),
-kept on each statement when it opens; statements before 1 Dec are
-`fares` (migration 042). The old scripts pin `fares`;
-`test_full_van_fee.sh` covers the new rule.
+**One price per route (A2Z's interview, 17 Dec; migration 045).** Every
+passenger pays the route's first-to-last-stop price wherever they get off:
+off at Kidapawan on a Cotabato van still pays Cotabato. The rule is the
+`fare_rule` setting (`one_price`, or `by_drop_off` for the pairwise matrix)
+and lives only in `FareRepository`, which the search, the charge and the
+15 % all read. Seats already reserved keep the fare on their booking.
+Scripts that assert drop-off fares pin `by_drop_off`.
+
+**The 15 % is on the passengers aboard (A2Z's interview, 17 Dec;
+migration 046).** 15 % of each paid seat's fare: 5 passengers at ₱650 owe
+₱487.50. A seat listed after the payment adds its own 15 %. This replaced
+the full-van 15 % of 1 Dec, which stays as the other `fee_basis`
+(`full_van`; `test_full_van_fee.sh` pins it). The rule is kept on each
+statement when it opens; 046 moved only unpaid statements of its day on.
+A rental keeps 15 % of its fee. **Disputes are for driving flags only**
+(the owner, 1 Dec; not reopened on 17 Dec): no fare line can be disputed.
+
+**The missing 15 % is shown, and billed only by the Terminal Manager
+(17 Dec; migration 047).** Passengers the camera saw who are not on the
+list -- more aboard than listed at departure, plus boardings on the road,
+less people who stepped out and came back -- × fare × rate
+(`edge/missing_share.py`). On Boarding Audit, after arrival, the Terminal
+Manager adds it to the van's terminal fees or clears it with a reason,
+once per trip. With no camera it reads "not known", never ₱0.
+
+**A van waits 2 h 30 at most (17 Dec; migration 048).** Loading opens
+`max_wait_minutes` (150) before the trip time and the trip time is the
+latest departure. Start opens early once all 14 seats are **paid**. At the
+trip time a van still there is alerted once, "Must leave now"; the clock
+never marks a van departed by itself (`operations/waiting.py`).
+
+**A trip with no Dispatcher is camera only (17 Dec; migration 049).**
+`trips.camera_only`, picked in the Dispatcher picker. Only there may the
+Cashier mark Paid, list, cancel, explain a boarding and mark Arrived
+(`operations/guards.py`; 403 on any other trip), and it starts only while
+the van's camera is live: the one place a phone stops a trip. No home
+pickup and no rental on it. The assignment is replaced whole, so a caller
+changing the van sends the Dispatcher along.
+
+**Only A2Z's own Dispatchers collect (17 Dec).** Drivers and drivers'
+helpers never do; an operator has no login, and a Dispatcher marks Paid
+and lists walk-ins on their own trip only.
 
 **Who sees the vans (1 Dec).** Only the Terminal Manager (and admin) sees
 every van: the console's Overview map is manager-only and the Cashier's
-Van Status Board carries no position. Every signed-in passenger sees the
-vans on the road, with seats left from a live door camera or "unknown"
-(`GET /tracking/road`, `application/tracking/road.py`), and a seat
+Van Status Board carries no position. Every signed-in passenger sees where
+the vans on the road are (`GET /tracking/road`,
+`application/tracking/road.py`), with no seats-left figure and no
+invitation to flag one down since 17 Dec, because that cash leaks; a seat
 holder still sees their own trip's van and trail (`tracking/access.py`).
 
 **Policy values are snapshotted onto each trip at generation.** Changing a
@@ -272,21 +304,24 @@ conductor appeared to be stealing.
 ## Domain invariants — do not "improve" these
 
 - Every booking has a fixed space. Terminal-based dispatch, not hail-and-ride.
-- Fares come from a pairwise terminal matrix per LTFRB approval. Not
-  distance-based, not dynamic.
+- Fares are set by A2Z, dated, per route: one price per route (17 Dec), or
+  the pairwise terminal matrix under `by_drop_off`. Not distance-based, not
+  dynamic.
 - A **booking** boards at the **starting terminal, before departure**,
   and the only exception is the home pickup of a disabled or elderly
-  passenger. People waving a van down on the road after it has left
-  (1 Dec) are not bookings: they pay the driver.
+  passenger. People picked up on the road after it has left are not
+  bookings, and paying the driver is what A2Z prohibits.
 - **Cash only.** The system holds and moves no money. It records which
   seats the Dispatcher marked as paid, and the amounts handed to the
   Cashier and to the operator. No refunds, and no reschedule — an unpaid
   reservation is cancelled and booked again instead.
-- A **roadside pickup after the van leaves is alerted, never priced**
-  (1 Dec). The 15 % already paid a full van, so the fare is the driver's;
-  each boarding the camera sees after departure alerts the Terminal
-  Manager with its place and the count (`edge/capacity.py`, migration
-  043). The camera's count still sets no fare anywhere. *(This replaces
+- A **roadside pickup after the van leaves is alerted and its 15 % shown
+  as missing** (17 Dec). Each boarding the camera sees after departure
+  alerts the Terminal Manager with its place, the count and the amount
+  (`edge/capacity.py`); a person decides whether it is billed. The
+  camera's count still sets no fare and bills nothing by itself. *(This
+  replaces the 1 Dec rule that the fare was the driver's because a full
+  van was already paid,
   the rule until 1 Dec that a roadside pickup was neither flagged nor
   priced, the rev 468 rule that recorded it from the previous terminal
   with a conductor-set fare, and the 13 Oct rule that priced it from the
@@ -309,6 +344,11 @@ S10 are merged into `main` and the Day 1 test passed end to end (full
 suite 1070/0/0); left are S7, S11 and the open Day 1 findings. The 3 Nov
 handoff, `docs/HANDOFF_DAY1.md`, keeps the Day 1 traps. The earlier handoff,
 `docs/HANDOFF_REV721.md`, lists S7 and S11's files and proof.
+
+**Handoff (17 Dec): `docs/HANDOFF_RULES_2026-12-17.md`**: the rules A2Z's
+interview changed, before and after, the documents still to update (Liam)
+and the planned seat-counting camera, which is **not built** and waits on a
+parked-van test.
 
 **Deployment design (25 Nov): `docs/DEPLOYMENT.md`**: one cloud server
 at a fixed HTTPS domain, release apps built once with it, the camera

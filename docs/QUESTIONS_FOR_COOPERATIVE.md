@@ -410,6 +410,59 @@ Answer: ______________________________________________________________
 
 ---
 
+### 16. One price per route
+
+**English:** You told us every passenger pays the same price wherever they
+get off: a passenger to Kidapawan on the Cotabato van pays the Cotabato
+price. Does the LTFRB approval allow this? The price list we have shows
+₱340 to Kidapawan. And is the Cotabato price now ₱650? The trip ticket we
+saw says ₱363.
+
+**Tagalog:** Sinabi ninyo na pareho ang bayad ng lahat ng pasahero kahit
+saan sila bumaba: ang papuntang Kidapawan na sumakay sa van na
+pa-Cotabato ay nagbabayad ng presyong Cotabato. Pinapayagan ba ito ng
+LTFRB? Sa listahan ng presyo na nasa amin, ₱340 ang Kidapawan. At ₱650 na
+ba ang presyo pa-Cotabato? ₱363 ang nakasulat sa trip ticket na nakita
+namin.
+
+**Bisaya:** Ingon ninyo pareho ang bayad sa tanang pasahero bisan asa sila
+manaog: ang paingon sa Kidapawan nga misakay sa van nga pa-Cotabato
+mobayad sa presyo sa Cotabato. Gitugotan ba kini sa LTFRB? Sa listahan sa
+presyo nga naa namo, ₱340 ang Kidapawan. Ug ₱650 na ba ang presyo
+pa-Cotabato? ₱363 ang nakasulat sa trip ticket nga among nakita.
+
+*Why we ask:* the app shows this price to every passenger before they
+reserve, so it has to be the right one, and one you are allowed to charge.
+
+Answer: ______________________________________________________________
+
+---
+
+### 17. Senior and other discounts
+
+**English:** Your trip ticket has a 20 % discount for seniors. Do seniors,
+students and persons with disability still get it now that there is one
+price per route? If yes, is A2Z's 15 % taken from the full price or from
+the price after the discount?
+
+**Tagalog:** May 20 % na diskwento para sa senior sa trip ticket ninyo.
+Ibinibigay pa rin ba ito sa mga senior, estudyante at may kapansanan
+ngayong iisa na ang presyo bawat ruta? Kung oo, sa buong presyo ba
+kinukuha ang 15 % ng A2Z, o sa presyong may bawas na?
+
+**Bisaya:** Naay 20 % nga diskwento para sa senior sa inyong trip ticket.
+Ihatag pa ba kini sa mga senior, estudyante ug may kakulangan karon nga
+usa na lang ang presyo matag ruta? Kung oo, sa tibuok presyo ba kuhaon ang
+15 % sa A2Z, o sa presyo nga naay bawas na?
+
+*Why we ask:* the system has no discounts now. Without them, a senior is
+shown the full price, and the cash will not match the list if the
+Dispatcher gives the discount anyway.
+
+Answer: ______________________________________________________________
+
+---
+
 ## Documents we need
 
 - Each route, with its terminals in order.
@@ -421,6 +474,15 @@ Answer: ______________________________________________________________
 - The Dispatchers' names: each gets their own login.
 
 ---
+
+*Answered in the interview, 17 December 2026 (for the team):* one price per
+route, the same for every drop-off · the 15 % is of the passengers aboard
+(5 passengers, 15 % of 5 fares), not of a full van · only A2Z's dispatchers
+collect; drivers and their own dispatchers are prohibited · the camera is
+there so that the office can check each trip for itself, and what
+the van hands over has to match its count · a van waits 2 hours 30 minutes
+at most, then leaves even if not full. Built the same day: "A2Z's
+interview" in `docs/PROGRESS_LOG.md`.
 
 *What the answers decide (for the team):*
 Q1 → how a Dispatcher's GCash appears on the statement ·
@@ -442,4 +504,7 @@ Q13 → statement rules for a voided paid trip and a van that still owes
 (brief 2.1, 4.6) ·
 Q14 → `sos_contact_numbers` ·
 Q15 → the checks listed beside Validate (`fleet_management/roster_parts.dart`) ·
+Q16 → the route prices (Setup → Fares) and `fare_rule`; the paper's fare
+sentence (`MANUSCRIPT_CORRECTIONS.md` section 27) ·
+Q17 → discounts (not built: a fare is one amount per route) ·
 Documents → the placeholders in `002_demo_dataset.sql`.
