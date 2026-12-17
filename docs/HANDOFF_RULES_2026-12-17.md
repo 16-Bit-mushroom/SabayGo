@@ -14,7 +14,7 @@ document as if it exists.
 | | State on 17 Dec |
 |---|---|
 | Code | Built. Full test suite: 1,432 checks passed, 0 failed |
-| Git | **Not committed yet.** Liam sees none of this until it is committed and pushed |
+| Git | Pull request **#37**, branch `a2z-interview-rules`. Work on that branch until it is merged. It conflicts with #36 in three files |
 | Real database | Still the old version (migration 044). Run `./db/apply.sh` once before starting the new code. It keeps the data |
 | Route price | Not typed in yet. After `apply.sh`, every Ecoland–Cotabato passenger pays the ₱363 already in the system, until the Terminal Manager types the new price in Setup → Fares |
 | Tried in a real van | No. Nothing here has been tested with the Tapo camera in a van |
@@ -195,7 +195,7 @@ van owner who drives, never the office.
 
 | Who | What |
 |---|---|
-| The owner | Commit and push this work; run `./db/apply.sh`; type the route prices; install the new camera app on the Realme; the van test |
+| The owner | Merge #37; run `./db/apply.sh`; type the route prices; install the new camera app on the Realme; the van test |
 | A2Z, question 16 | Is one price per route LTFRB-approved? Their list says ₱340 to Kidapawan. Is Cotabato now ₱650? Their ticket says ₱363. **Until they answer, do not write "LTFRB-approved fare" beside the one price** |
 | A2Z, question 17 | Do seniors still get 20 % off? The system has no discounts |
 | A2Z, not asked yet | Is a camera facing the passengers allowed? |
